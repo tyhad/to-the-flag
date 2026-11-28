@@ -57,28 +57,50 @@ function readMeta(db: Database, key: string): string | null {
   return db.query<{ value: string | null }, [string]>("SELECT value FROM meta WHERE key = ?").get(key)?.value ?? null;
 }
 
+function buildGridMap(entries: readonly { driver: string; position: number }[]): Record<string, number> | undefined {
+  if (entries.length < 2) return undefined;
+  const grid: Record<string, number> = {};
+  for (const e of entries) {
+    if (grid[e.driver] !== undefined) return undefined;
+    grid[e.driver] = e.position === 0 ? entries.length : e.position;
+  }
+  return grid;
+}
+
 /**
  * The real starting grid of the next race (Phase 4, Step 8), from `starting_grid` (kept for the previous, current and
- * next round). Only rows of the next scheduled round count, whatever their `round_relation`. A grid that cannot be
- * trusted (fewer than two drivers, or a driver twice) is left out: it is an optional signal and must not break the season.
+ * next round), with a fallback to `qualifying_results` when `starting_grid` has no usable grid for that round.
+ * Only rows of the next scheduled round count, whatever their `round_relation`. A grid that cannot be trusted
+ * (fewer than two drivers, or a driver twice) is left out: it is an optional signal and must not break the season.
  * A position of 0 (pit lane) becomes the field size, as in `race_results`.
  */
-function readUpcomingGrid(db: Database, rounds: RoundInfo[]): UpcomingGrid | undefined {
-  if (!tableExists(db, "starting_grid")) return undefined;
+function readUpcomingGrid(
+  db: Database,
+  rounds: RoundInfo[],
+  qualifying: readonly QualiRow[],
+): UpcomingGrid | undefined {
   const next = rounds.filter((r) => r.status === "scheduled").reduce<number | null>((m, r) => (m === null || r.round < m ? r.round : m), null);
   if (next === null) return undefined;
-  const rows = db
-    .query<GridDb, [number]>("SELECT round, driver_abbr, position, grid_source FROM starting_grid WHERE round = ? ORDER BY position")
-    .all(next)
-    .filter((r) => r.driver_abbr && r.position != null && Number.isInteger(r.position) && r.position >= 0);
-  if (rows.length < 2) return undefined;
-  const grid: Record<string, number> = {};
-  for (const r of rows) {
-    if (grid[r.driver_abbr!] !== undefined) return undefined;
-    grid[r.driver_abbr!] = r.position === 0 ? rows.length : r.position!;
+
+  if (tableExists(db, "starting_grid")) {
+    const rows = db
+      .query<GridDb, [number]>("SELECT round, driver_abbr, position, grid_source FROM starting_grid WHERE round = ? ORDER BY position")
+      .all(next)
+      .filter((r): r is GridDb & { driver_abbr: string; position: number } =>
+        Boolean(r.driver_abbr) && r.position != null && Number.isInteger(r.position) && r.position >= 0,
+      );
+    const grid = buildGridMap(rows.map((r) => ({ driver: r.driver_abbr, position: r.position })));
+    if (grid) {
+      const sources = [...new Set(rows.map((r) => r.grid_source?.trim()).filter((x): x is string => !!x))].sort();
+      return { round: next, grid, source: sources.length > 0 ? sources.join(", ") : "unknown" };
+    }
   }
-  const sources = [...new Set(rows.map((r) => r.grid_source?.trim()).filter((x): x is string => !!x))].sort();
-  return { round: next, grid, source: sources.length > 0 ? sources.join(", ") : "unknown" };
+
+  const qualiRows = qualifying.filter(
+    (q) => q.round === next && Boolean(q.driver) && Number.isInteger(q.position) && q.position >= 1,
+  );
+  const qualiGrid = buildGridMap(qualiRows);
+  return qualiGrid ? { round: next, grid: qualiGrid, source: "qualifying" } : undefined;
 }
 
 export function loadSeason(dbPath: string): SeasonState {
@@ -229,7 +251,7 @@ function readSeason(db: Database): SeasonState {
     throw new DataInconsistentError(`data_health: unknown status "${healthRow.status}"`);
   }
 
-  const upcomingGrid = readUpcomingGrid(db, rounds);
+  const upcomingGrid = readUpcomingGrid(db, rounds, qualifying);
   const weekendSessions = readWeekendSessions(db);
   return {
     season,

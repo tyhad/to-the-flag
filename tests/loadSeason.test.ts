@@ -360,4 +360,60 @@ describe("loadSeason: upcomingGrid", () => {
     const { upcomingGrid: _none, ...plain } = loadSeason(buildDb());
     expect(rest).toEqual(plain);
   });
+
+  test("falls back to qualifying_results when starting_grid has no usable grid for the next round", () => {
+    const state = loadSeason(
+      buildDb((seed) => {
+        seed.qualifying?.push(
+          { round: 3, abbr: "CCC", position: 1 },
+          { round: 3, abbr: "AAA", position: 2 },
+          { round: 3, abbr: "BBB", position: 3 },
+        );
+      }),
+    );
+    expect(state.upcomingGrid).toEqual({ round: 3, grid: { CCC: 1, AAA: 2, BBB: 3 }, source: "qualifying" });
+  });
+
+  test("starting_grid takes priority over qualifying_results when both exist", () => {
+    const state = loadSeason(
+      buildDb((seed) => {
+        seed.startingGrid = grid(3, ["BBB", "AAA", "CCC"], "openf1");
+        seed.qualifying?.push(
+          { round: 3, abbr: "CCC", position: 1 },
+          { round: 3, abbr: "AAA", position: 2 },
+          { round: 3, abbr: "BBB", position: 3 },
+        );
+      }),
+    );
+    expect(state.upcomingGrid).toEqual({ round: 3, grid: { BBB: 1, AAA: 2, CCC: 3 }, source: "openf1" });
+  });
+
+  test("falls back to qualifying_results when starting_grid for the next round is untrustworthy", () => {
+    const state = loadSeason(
+      buildDb((seed) => {
+        seed.startingGrid = grid(3, ["AAA"]);
+        seed.qualifying?.push(
+          { round: 3, abbr: "AAA", position: 1 },
+          { round: 3, abbr: "BBB", position: 2 },
+        );
+      }),
+    );
+    expect(state.upcomingGrid).toEqual({ round: 3, grid: { AAA: 1, BBB: 2 }, source: "qualifying" });
+  });
+
+  test("untrustworthy qualifying_results for the next round is left out", () => {
+    const oneDriver = loadSeason(
+      buildDb((seed) => {
+        seed.qualifying?.push({ round: 3, abbr: "AAA", position: 1 }, { round: 3, abbr: "BBB", position: null });
+      }),
+    );
+    expect(oneDriver.upcomingGrid).toBeUndefined();
+
+    const nonPositive = loadSeason(
+      buildDb((seed) => {
+        seed.qualifying?.push({ round: 3, abbr: "AAA", position: 1 }, { round: 3, abbr: "BBB", position: 0 });
+      }),
+    );
+    expect(nonPositive.upcomingGrid).toBeUndefined();
+  });
 });
