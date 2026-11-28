@@ -1,10 +1,20 @@
 /**
- * The race weekend schedule card (1080×1080 PNG): shows each session of the current ("now") or next ("next")
+ * The race weekend schedule card (4:5 1080×1350 PNG): shows each session of the current ("now") or next ("next")
  * race weekend in both circuit local time ("Track time") and WIB ("WIB time", Asia/Jakarta).
- * Pure: data in, drawing commands out, no DOM and no canvas.
+ * Styled with the Tyhad Design System ("The Luminous Pitwall" & "Paddock Light") Brand Book Template 3.
  */
 import { nextScheduledRound, type SeasonState, type WeekendSession } from "../../engine";
-import { buildCreditCommand, type DrawCommand } from "./card";
+import {
+  buildBrandLockupCommands,
+  buildCanvasBgCommands,
+  buildEditorialFooterCommands,
+  buildMonoPillCommands,
+  cardDimensions,
+  exportPalette,
+  type DrawCommand,
+  type ExportTheme,
+} from "./card";
+import { themeFilenameSuffix } from "./exportTheme";
 import type { Rect } from "./podiumCard";
 
 export type ScheduleTarget = "now" | "next";
@@ -202,51 +212,73 @@ export function buildScheduleView(
   };
 }
 
-/** `schedule-2026-r21.png`. */
-export function scheduleFilename(view: ScheduleCardView): string {
-  return `schedule-${view.season}-r${view.round}.png`;
+/** `schedule-2026-r21.png` or `schedule-2026-r21-light.png`. */
+export function scheduleFilename(view: ScheduleCardView, theme: ExportTheme = "dark"): string {
+  return `schedule-${view.season}-r${view.round}${themeFilenameSuffix(theme)}.png`;
 }
 
-const MARGIN = 36;
-const WIDTH = 1080;
-const HEIGHT = 1080;
+const PAD_X = 64;
+const PAD_TOP = 64;
+const PAD_BOTTOM = 52;
 
 function truncate(text: string, maxLength: number): string {
   return text.length <= maxLength ? text : text.slice(0, maxLength - 1) + "…";
 }
 
-/** Pure 1080×1080 layout used by both drawing and bounds tests. */
-export function layoutScheduleCard(view: ScheduleCardView): ScheduleCardLayout {
-  const panel: Rect = { x: MARGIN, y: MARGIN, w: WIDTH - MARGIN * 2, h: HEIGHT - MARGIN * 2 };
-  const leftX = MARGIN + 32;
-  const rightX = MARGIN + panel.w - 32;
-  const creditY = HEIGHT - MARGIN - 12;
+/** Pure 4:5 (1080×1350) layout used by both drawing and bounds tests. */
+export function layoutScheduleCard(view: ScheduleCardView, theme: ExportTheme = "dark"): ScheduleCardLayout {
+  const { width, height } = cardDimensions("feed");
+  const p = exportPalette(theme);
+  const panel: Rect = { x: PAD_X, y: PAD_TOP, w: width - PAD_X * 2, h: height - PAD_TOP - PAD_BOTTOM };
+  const leftX = panel.x;
+  const rightX = panel.x + panel.w;
+  const creditY = height - PAD_BOTTOM;
+  const brandY = PAD_TOP + 18;
 
   const lines: { text: string; font: string; fill: string; step: number }[] = [
-    { text: "Formula 1", font: "700 34px var(--font-display)", fill: "var(--color-text)", step: 40 },
-    { text: `Season ${view.season} · Round ${view.round}`, font: "600 26px var(--font-display)", fill: "var(--color-text)", step: 32 },
-    { text: truncate(view.raceName, 44), font: "500 20px var(--font-ui)", fill: "var(--color-text-2)", step: 28 },
+    {
+      text: truncate(view.raceName.toUpperCase(), 32),
+      font: "italic 800 58px var(--ty-font-display)",
+      fill: p.inkPrimary,
+      step: 46,
+    },
+    {
+      text: `TRACK TIME (${view.trackZoneLabel}) & WIB · LIVE DI TIKTOK @tyhad_`,
+      font: "600 15px var(--ty-font-mono)",
+      fill: p.accent,
+      step: 28,
+    },
   ];
   if (view.circuitName && view.circuitName !== view.raceName) {
-    lines.push({ text: truncate(view.circuitName, 48), font: "500 17px var(--font-ui)", fill: "var(--color-text-3)", step: 26 });
+    lines.push({
+      text: truncate(view.circuitName, 48),
+      font: "500 17px var(--ty-font-body)",
+      fill: p.inkSecondary,
+      step: 28,
+    });
   }
   if (view.hasSprint) {
-    lines.push({ text: "Sprint weekend", font: "600 17px var(--font-ui)", fill: "var(--color-text-2)", step: 26 });
+    lines.push({
+      text: "Sprint weekend",
+      font: "700 15px var(--ty-font-mono)",
+      fill: p.accent,
+      step: 26,
+    });
   }
 
-  let y = MARGIN + 36;
+  let y = brandY + 74;
   const header = lines.map((line) => {
     const placed = { text: line.text, x: leftX, y, font: line.font, fill: line.fill };
     y += line.step;
     return placed;
   });
 
-  const colHeaderY = y + 18;
+  const colHeaderY = y + 24;
   const rowsTop = colHeaderY + 28;
-  const rowsBottom = creditY - 32;
-  const gap = 14;
+  const rowsBottom = creditY - 46;
+  const gap = 16;
   const count = Math.max(1, view.rows.length);
-  const maxRowH = 104;
+  const maxRowH = 128;
   const rowH = Math.min(maxRowH, Math.floor((rowsBottom - rowsTop - gap * (count - 1)) / count));
   const rowW = rightX - leftX;
   const trackX = leftX + Math.round(rowW * 0.62);
@@ -261,16 +293,16 @@ export function layoutScheduleCard(view: ScheduleCardView): ScheduleCardLayout {
   }));
 
   return {
-    width: WIDTH,
-    height: HEIGHT,
+    width,
+    height,
     panel,
     header,
     mode: {
-      text: "Weekend schedule",
+      text: `Season ${view.season} · Round ${view.round}`,
       x: rightX,
-      y: MARGIN + 36,
-      font: "600 17px var(--font-ui)",
-      fill: "var(--color-text-2)",
+      y: brandY,
+      font: "600 14px var(--ty-font-mono)",
+      fill: p.inkSecondary,
     },
     columns: [
       { label: "Session", x: leftX + 24, y: colHeaderY, align: "left" },
@@ -282,27 +314,32 @@ export function layoutScheduleCard(view: ScheduleCardView): ScheduleCardLayout {
   };
 }
 
-/** The weekend schedule card (1080×1080) as drawing commands. */
-export function buildScheduleCard(view: ScheduleCardView): DrawCommand[] {
-  const layout = layoutScheduleCard(view);
+/** The weekend schedule card (4:5 1080×1350) as drawing commands. */
+export function buildScheduleCard(view: ScheduleCardView, theme: ExportTheme = "dark"): DrawCommand[] {
+  const layout = layoutScheduleCard(view, theme);
+  const p = exportPalette(theme);
+  const leftX = layout.panel.x;
+  const rightX = layout.panel.x + layout.panel.w;
+  const brandY = layout.panel.y + 18;
+
+  const roundPill = buildMonoPillCommands(layout.mode.text, layout.mode.x, layout.mode.y, {
+    fill: p.bgSurface,
+    stroke: p.borderHairline,
+    textColor: layout.mode.fill,
+    fontSize: 14,
+    height: 34,
+    padX: 16,
+  });
+
   const commands: DrawCommand[] = [
-    { type: "rect", x: 0, y: 0, width: layout.width, height: layout.height, fill: "var(--color-s0)" },
-    { type: "rect", x: layout.panel.x, y: layout.panel.y, width: layout.panel.w, height: layout.panel.h, fill: "var(--color-s1)", radius: 12 },
+    ...buildCanvasBgCommands(layout.width, layout.height, theme),
+    ...buildBrandLockupCommands(leftX, brandY, 30, 30, "left", theme),
+    ...roundPill.commands,
   ];
 
   for (const line of layout.header) {
     commands.push({ type: "text", text: line.text, x: line.x, y: line.y, font: line.font, fill: line.fill, align: "left", baseline: "middle" });
   }
-  commands.push({
-    type: "text",
-    text: layout.mode.text,
-    x: layout.mode.x,
-    y: layout.mode.y,
-    font: layout.mode.font,
-    fill: layout.mode.fill,
-    align: "right",
-    baseline: "middle",
-  });
 
   for (const col of layout.columns) {
     commands.push({
@@ -310,8 +347,8 @@ export function buildScheduleCard(view: ScheduleCardView): DrawCommand[] {
       text: col.label,
       x: col.x,
       y: col.y,
-      font: "600 15px var(--font-ui)",
-      fill: "var(--color-text-3)",
+      font: "600 14px var(--ty-font-mono)",
+      fill: p.inkSecondary,
       align: col.align,
       baseline: "middle",
     });
@@ -321,44 +358,145 @@ export function buildScheduleCard(view: ScheduleCardView): DrawCommand[] {
   const myX = layout.columns[2]!.x;
   for (const row of layout.rows) {
     const midY = row.y + Math.round(row.h / 2);
-    commands.push({ type: "rect", x: row.x, y: row.y, width: row.w, height: row.h, fill: "var(--color-s0)", radius: 10 });
-    if (row.isMain) {
-      commands.push({ type: "rect", x: row.x, y: row.y + 12, width: 4, height: row.h - 24, fill: "var(--color-text)", radius: 2 });
+    const isGrandPrix = row.sessionType === "Race";
+    const isSprint = row.isMain && !isGrandPrix;
+
+    if (isGrandPrix) {
+      // Main Race gets Tyhad's Spark Card treatment (Brand Book Template 3)
+      commands.push(
+        {
+          type: "rect",
+          x: row.x,
+          y: row.y,
+          width: row.w,
+          height: row.h,
+          fill: p.sparkBg,
+          radius: 12,
+        },
+        {
+          type: "text",
+          text: truncate(row.sessionType.toUpperCase(), 22),
+          x: row.x + 24,
+          y: midY,
+          font: "800 34px var(--ty-font-display)",
+          fill: theme === "light" ? p.sparkSub : p.sparkInk,
+          align: "left",
+          baseline: "middle",
+        },
+        {
+          type: "text",
+          text: row.trackTime,
+          x: trackX,
+          y: midY,
+          font: "600 18px var(--ty-font-mono)",
+          fill: p.sparkSub,
+          align: "right",
+          baseline: "middle",
+        },
+        {
+          type: "text",
+          text: row.myTime,
+          x: myX,
+          y: midY,
+          font: "700 20px var(--ty-font-mono)",
+          fill: p.sparkInk,
+          align: "right",
+          baseline: "middle",
+        },
+      );
+    } else if (isSprint) {
+      // Sprint gets Sage Tint container + full 4-sided Sage Border
+      commands.push(
+        {
+          type: "rect",
+          x: row.x,
+          y: row.y,
+          width: row.w,
+          height: row.h,
+          fill: p.sageTint,
+          stroke: p.sageBorder,
+          strokeWidth: 1,
+          radius: 12,
+        },
+        {
+          type: "text",
+          text: truncate(row.sessionType.toUpperCase(), 22),
+          x: row.x + 24,
+          y: midY,
+          font: "800 30px var(--ty-font-display)",
+          fill: p.inkPrimary,
+          align: "left",
+          baseline: "middle",
+        },
+        {
+          type: "text",
+          text: row.trackTime,
+          x: trackX,
+          y: midY,
+          font: "500 18px var(--ty-font-mono)",
+          fill: p.inkSecondary,
+          align: "right",
+          baseline: "middle",
+        },
+        {
+          type: "text",
+          text: row.myTime,
+          x: myX,
+          y: midY,
+          font: "700 20px var(--ty-font-mono)",
+          fill: p.accent,
+          align: "right",
+          baseline: "middle",
+        },
+      );
+    } else {
+      // Practice / Qualifying sessions: sub-surface card + 1px hairline
+      commands.push(
+        {
+          type: "rect",
+          x: row.x,
+          y: row.y,
+          width: row.w,
+          height: row.h,
+          fill: p.bgSurface,
+          stroke: p.borderHairline,
+          strokeWidth: 1,
+          radius: 12,
+        },
+        {
+          type: "text",
+          text: truncate(row.sessionType.toUpperCase(), 22),
+          x: row.x + 24,
+          y: midY,
+          font: "800 28px var(--ty-font-display)",
+          fill: p.inkPrimary,
+          align: "left",
+          baseline: "middle",
+        },
+        {
+          type: "text",
+          text: row.trackTime,
+          x: trackX,
+          y: midY,
+          font: "500 18px var(--ty-font-mono)",
+          fill: p.inkSecondary,
+          align: "right",
+          baseline: "middle",
+        },
+        {
+          type: "text",
+          text: row.myTime,
+          x: myX,
+          y: midY,
+          font: "700 20px var(--ty-font-mono)",
+          fill: p.inkPrimary,
+          align: "right",
+          baseline: "middle",
+        },
+      );
     }
-    commands.push(
-      {
-        type: "text",
-        text: truncate(row.sessionType, 22),
-        x: row.x + 24,
-        y: midY,
-        font: "700 26px var(--font-display)",
-        fill: row.isMain ? "var(--color-text)" : "var(--color-text-2)",
-        align: "left",
-        baseline: "middle",
-      },
-      {
-        type: "text",
-        text: row.trackTime,
-        x: trackX,
-        y: midY,
-        font: "600 22px var(--font-display)",
-        fill: "var(--color-text-2)",
-        align: "right",
-        baseline: "middle",
-      },
-      {
-        type: "text",
-        text: row.myTime,
-        x: myX,
-        y: midY,
-        font: "700 22px var(--font-display)",
-        fill: "var(--color-text)",
-        align: "right",
-        baseline: "middle",
-      },
-    );
   }
 
-  commands.push(buildCreditCommand(layout.width / 2, layout.creditY));
+  commands.push(...buildEditorialFooterCommands(leftX, rightX, layout.creditY, theme));
   return commands;
 }

@@ -39,11 +39,12 @@ describe("GridExport", () => {
     }
   });
 
-  test("the picture's size and places are chosen like the standings card's", () => {
+  test("the picture's size, theme and places are chosen like the standings card's", () => {
     const html = render();
     expect(html).toContain('aria-label="Export picture size"');
-    expect(html).toContain("Square (1080×1080)");
+    expect(html).toContain("Feed 4:5 (1080×1350)");
     expect(html).toContain("Wide (1920×1080)");
+    expect(html).toContain('aria-label="Export card theme"');
     expect(html).toContain('aria-label="Export places"');
     for (const option of ["All", "Top 10", "Top 12", "Custom (P...–P...)"]) expect(html).toContain(`>${option}</option>`);
   });
@@ -56,8 +57,8 @@ describe("GridExport", () => {
     expect(html).not.toContain("always have every place");
   });
 
-  test("every button is a plain button, none is disabled to start with", () => {
-    const buttons = render().match(/<button[^>]*>/g) ?? [];
+  test("every action button is a plain button, none is disabled to start with", () => {
+    const buttons = (render().match(/<button[^>]*>/g) ?? []).filter((b) => !b.includes('role="radio"'));
     expect(buttons).toHaveLength(5);
     for (const b of buttons) {
       expect(b).toContain('type="button"');

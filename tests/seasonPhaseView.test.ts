@@ -201,7 +201,7 @@ describe("PNG card", () => {
 
   test("it says Final instead of Round N, has no simulation line and labels odds Final", () => {
     const view = buildCardView(complete, workspace, [], null, computeOdds(complete, undefined, { nSims: 100 }));
-    for (const size of ["square", "wide"] as const) {
+    for (const size of ["feed", "wide"] as const) {
       const lines = texts(buildCard(view, size));
       expect(lines).toContain("Season 2026 · Final");
       expect(lines.some((t) => /Round \d+/.test(t))).toBe(false);
@@ -214,7 +214,7 @@ describe("PNG card", () => {
   test("a running season keeps Round N and Model estimate", () => {
     const view = buildCardView(real, initialWorkspace(real), [], null, computeOdds(real, undefined, { nSims: 100 }));
     expect(view.isFinal).toBeUndefined();
-    const lines = texts(buildCard(view, "square"));
+    const lines = texts(buildCard(view, "feed"));
     expect(lines).toContain("Season 2026 · Round 16");
     expect(lines).toContain("Model estimate");
   });

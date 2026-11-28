@@ -37,6 +37,69 @@
 
   /* The only glow in the app: a clinched title (DESIGN.md section 2). */
   --shadow-clinched: 0 0 12px rgba(192, 132, 252, 0.35);
+
+  /*
+   * Tyhad Design System ("The Luminous Pitwall") tokens — used exclusively by PNG export cards.
+   * App UI tokens above (--color-*, --font-*) remain unchanged.
+   */
+  /* Dark Pitwall */
+  --ty-luminous-sage: #98D87E;
+  --ty-tactical-sage: #6E8562;
+  --ty-tactical-sage-deep: #55694B;
+  --ty-sage-tint: #1E261C;
+  --ty-sage-border: rgba(152, 216, 126, 0.38);
+  --ty-sage-glow: rgba(110, 133, 98, 0.22);
+  --ty-transparent: rgba(18, 20, 23, 0);
+
+  --ty-bg-base: #121417;
+  --ty-bg-surface: #1A1D22;
+  --ty-bg-elevated: #22262D;
+  --ty-border-hairline: #2C313A;
+  --ty-border-strong: #3D4451;
+
+  --ty-ink-primary: #F4F6F8;
+  --ty-ink-secondary: #A3ACB9;
+  --ty-ink-muted: #6C7583;
+  --ty-ink-on-spark: #121417;
+
+  --ty-flag-clear: #22C55E;
+  --ty-flag-clear-bg: rgba(34, 197, 94, 0.16);
+  --ty-flag-amber: #F59E0B;
+  --ty-flag-amber-bg: rgba(245, 158, 11, 0.20);
+  --ty-flag-red: #EF4444;
+  --ty-flag-red-bg: rgba(239, 68, 68, 0.22);
+  --ty-flag-purple: #A855F7;
+  --ty-flag-purple-bg: rgba(168, 85, 247, 0.22);
+
+  /* Paddock Light (Editorial Social Mode — WCAG AA contrast on white cards) */
+  --ty-light-bg-base: #F4F6F8;
+  --ty-light-bg-surface: #FFFFFF;
+  --ty-light-bg-elevated: #EAEEF3;
+  --ty-light-border-hairline: #D8DFE8;
+  --ty-light-border-strong: #B8C3D0;
+
+  --ty-light-ink-primary: #121417;
+  --ty-light-ink-secondary: #4E5663;
+  --ty-light-ink-muted: #6C7583;
+  --ty-light-accent: #55694B;
+  --ty-light-sage-tint: #E6F2E1;
+  --ty-light-sage-border: rgba(85, 105, 75, 0.34);
+  --ty-light-spark-bg: #121417;
+  --ty-light-spark-ink: #98D87E;
+  --ty-light-spark-sub: #F4F6F8;
+
+  --ty-light-flag-clear: #15803D;
+  --ty-light-flag-clear-bg: rgba(21, 128, 61, 0.12);
+  --ty-light-flag-amber: #B45309;
+  --ty-light-flag-amber-bg: rgba(180, 83, 9, 0.12);
+  --ty-light-flag-red: #DC2626;
+  --ty-light-flag-red-bg: rgba(220, 38, 38, 0.12);
+  --ty-light-flag-purple: #7E22CE;
+  --ty-light-flag-purple-bg: rgba(126, 34, 206, 0.12);
+
+  --ty-font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --ty-font-body: "Manrope", system-ui, -apple-system, sans-serif;
+  --ty-font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
 }
 
 /* Type roles from DESIGN.md section 3. Use these instead of ad-hoc font sizes. */

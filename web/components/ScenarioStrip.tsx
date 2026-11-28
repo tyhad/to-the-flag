@@ -20,7 +20,9 @@ import type { CardRowsChoice } from "../viewModel/card";
 import type { TowerTab } from "../viewModel/tower";
 import type { TitleInfoMode } from "../viewModel/titleInfo";
 import { exportCard, type CardSize } from "../exportCard";
+import { useExportTheme } from "../useExportTheme";
 import { AlertIcon } from "./icons";
+import { ExportThemeSwitch } from "./ExportThemeSwitch";
 import { ScenarioChip } from "./ScenarioChip";
 import { TokenDialog } from "./TokenDialog";
 
@@ -77,7 +79,8 @@ function ScenarioStripView({
   const [mode, setMode] = useState<FormMode>("idle");
   const [draft, setDraft] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
-  const [exportSize, setExportSize] = useState<CardSize>("square");
+  const [exportSize, setExportSize] = useState<CardSize>("feed");
+  const [exportTheme, setExportTheme] = useExportTheme();
   const [exportPreset, setExportPreset] = useState<"10" | "12" | "all" | "custom">("12");
   const [customFrom, setCustomFrom] = useState<number>(1);
   const [customTo, setCustomTo] = useState<number>(12);
@@ -181,7 +184,7 @@ function ScenarioStripView({
         rowLimit ?? "12",
         positionRange,
       );
-      await exportCard(view, exportSize);
+      await exportCard(view, exportSize, exportTheme);
     } catch {
       // Silently ignore: browser may have blocked or canvas may not be available.
     } finally {
@@ -355,7 +358,7 @@ function ScenarioStripView({
             onChange={(e) => setExportSize(e.target.value as CardSize)}
             className={`${SELECT} h-8`}
           >
-            <option value="square">Square (1080×1080)</option>
+            <option value="feed">Feed 4:5 (1080×1350)</option>
             <option value="wide">Wide (1920×1080)</option>
           </select>
           <select
@@ -394,6 +397,7 @@ function ScenarioStripView({
               />
             </div>
           ) : null}
+          <ExportThemeSwitch theme={exportTheme} onChange={setExportTheme} />
           <button
             type="button"
             disabled={exporting}

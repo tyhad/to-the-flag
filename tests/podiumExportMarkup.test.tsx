@@ -21,11 +21,12 @@ const season: SeasonState = { ...base, rounds: base.rounds.map((r) => ({ ...r, n
 const render = (state: SeasonState = season) => renderToStaticMarkup(<PodiumExport state={state} />);
 
 describe("PodiumExport", () => {
-  test("a heading, the mode and one picker per place", () => {
+  test("a heading, the mode, theme switch and one picker per place", () => {
     const html = render();
     expect(html).toContain('aria-label="Export a podium picture"');
     expect(html).toContain(">Podium picture</h3>");
     expect(html).toContain('aria-label="Podium picture mode"');
+    expect(html).toContain('aria-label="Export card theme"');
     for (const option of ["Prediction", "Race result"]) expect(html).toContain(`>${option}</option>`);
     for (const label of ["P1 driver", "P2 driver", "P3 driver"]) expect(html).toContain(`aria-label="${label}"`);
   });

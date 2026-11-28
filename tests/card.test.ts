@@ -96,25 +96,30 @@ function verifyBounds(commands: DrawCommand[], maxWidth: number, maxHeight: numb
 
 describe("web/viewModel/card: standings card layout", () => {
   describe("bounds and positioning", () => {
-    test("every command stays inside card for square size (1080x1080)", () => {
-      const commands = buildCard(baseView, "square");
-      expect(commands.length).toBeGreaterThan(10);
-      verifyBounds(commands, 1080, 1080);
+    test("every command stays inside card for feed size (1080x1350) in both dark and light themes", () => {
+      for (const theme of ["dark", "light"] as const) {
+        const commands = buildCard(baseView, "feed", theme);
+        expect(commands.length).toBeGreaterThan(10);
+        verifyBounds(commands, 1080, 1350);
+      }
     });
 
-    test("every command stays inside card for wide size (1920x1080)", () => {
-      const commands = buildCard(baseView, "wide");
-      expect(commands.length).toBeGreaterThan(10);
-      verifyBounds(commands, 1920, 1080);
+    test("every command stays inside card for wide size (1920x1080) in both dark and light themes", () => {
+      for (const theme of ["dark", "light"] as const) {
+        const commands = buildCard(baseView, "wide", theme);
+        expect(commands.length).toBeGreaterThan(10);
+        verifyBounds(commands, 1920, 1080);
+      }
     });
   });
 
   describe("header and labels", () => {
-    test("includes title, season, round, and scenario name", () => {
-      const commands = buildCard(baseView, "square");
+    test("includes brand, season, round, and scenario name", () => {
+      const commands = buildCard(baseView, "feed");
       const texts = commands.filter((c) => c.type === "text").map((c) => (c as any).text);
 
-      expect(texts).toContain("Formula 1");
+      expect(texts).toContain("TYHAD");
+      expect(texts).toContain("@tyhad_");
       expect(texts).toContain("to the flag by Tyhad | F1 Watchalong");
       expect(texts.some((t) => t.includes("Season 2026") && t.includes("Round 16"))).toBe(true);
       expect(texts.some((t) => t.includes("Norris Win All"))).toBe(true);
@@ -122,26 +127,30 @@ describe("web/viewModel/card: standings card layout", () => {
   });
 
   describe("credit line", () => {
-    const credit = (size: "square" | "wide") =>
-      buildCard(baseView, size).find(
+    const credit = (size: "feed" | "wide", theme: "dark" | "light" = "dark") =>
+      buildCard(baseView, size, theme).find(
         (c): c is Extract<DrawCommand, { type: "text" }> =>
           c.type === "text" && c.text === "to the flag by Tyhad | F1 Watchalong",
       )!;
 
-    test("the name is brighter than the lead-in, both from tokens", () => {
-      for (const size of ["square", "wide"] as const) {
-        const runs = credit(size).runs!;
-        expect(runs.map((r) => r.text)).toEqual([CREDIT_LEAD, CREDIT_NAME]);
-        expect(runs[0]!.fill).toBe("var(--color-text-3)");
-        expect(runs[1]!.fill).toBe("var(--color-text)");
+    test("the name is brighter/stronger than the lead-in, both from tokens", () => {
+      for (const size of ["feed", "wide"] as const) {
+        const runsDark = credit(size, "dark").runs!;
+        expect(runsDark.map((r) => r.text)).toEqual([CREDIT_LEAD, CREDIT_NAME]);
+        expect(runsDark[0]!.fill).toBe("var(--ty-ink-secondary)");
+        expect(runsDark[1]!.fill).toBe("var(--ty-ink-primary)");
+
+        const runsLight = credit(size, "light").runs!;
+        expect(runsLight[0]!.fill).toBe("var(--ty-light-ink-secondary)");
+        expect(runsLight[1]!.fill).toBe("var(--ty-light-ink-primary)");
       }
     });
 
-    test("the runs joined are the whole line, and the line stays centered", () => {
-      const line = credit("square");
+    test("the runs joined are the whole line, and the line is aligned in the editorial footer", () => {
+      const line = credit("feed");
       expect(line.runs!.map((r) => r.text).join("")).toBe(line.text);
-      expect(line.align).toBe("center");
-      expect(line.x).toBe(540);
+      expect(line.align).toBe("left");
+      expect(line.x).toBe(64);
     });
 
     test("runsStartX aligns the whole line", () => {
@@ -153,7 +162,7 @@ describe("web/viewModel/card: standings card layout", () => {
 
   describe("odds display and label", () => {
     test("displays 'Model estimate' and odds values when hasOdds is true", () => {
-      const commands = buildCard({ ...baseView, hasOdds: true }, "square");
+      const commands = buildCard({ ...baseView, hasOdds: true }, "feed");
       const texts = commands.filter((c) => c.type === "text").map((c) => (c as any).text);
 
       expect(texts.some((t) => t.includes("Model estimate"))).toBe(true);
@@ -162,7 +171,7 @@ describe("web/viewModel/card: standings card layout", () => {
     });
 
     test("does not display 'Model estimate' when hasOdds is false", () => {
-      const commands = buildCard({ ...baseView, hasOdds: false }, "square");
+      const commands = buildCard({ ...baseView, hasOdds: false }, "feed");
       const texts = commands.filter((c) => c.type === "text").map((c) => (c as any).text);
 
       expect(texts.some((t) => t.includes("Model estimate"))).toBe(false);
@@ -171,8 +180,8 @@ describe("web/viewModel/card: standings card layout", () => {
   });
 
   describe("no-title mark", () => {
-    const statusCommands = (view: CardView) =>
-      buildCard(view, "square").filter(
+    const statusCommands = (view: CardView, theme: "dark" | "light" = "dark") =>
+      buildCard(view, "feed", theme).filter(
         (c): c is Extract<DrawCommand, { type: "text" }> => c.type === "text" && /Clinched|Alive|No title/.test(c.text),
       );
 
@@ -182,36 +191,36 @@ describe("web/viewModel/card: standings card layout", () => {
       expect(texts).not.toContain("Eliminated");
     });
 
-    test("it is drawn in text-3, never in red (DESIGN.md: no-title is not an alarm)", () => {
+    test("it is drawn in muted ink, never in red (DESIGN.md: no-title is not an alarm)", () => {
       const cmd = statusCommands(baseView).find((c) => c.text === "✕ No title");
-      expect(cmd?.fill).toBe("var(--color-text-3)");
+      expect(cmd?.fill).toBe("var(--ty-ink-muted)");
       expect(cmd?.fill).not.toContain("red");
     });
 
     test("the other tags keep their colors", () => {
       const fills = Object.fromEntries(statusCommands(baseView).map((c) => [c.text, c.fill]));
-      expect(fills["Clinched"]).toBe("var(--color-purple)");
-      expect(fills["Alive"]).toBe("var(--color-green)");
+      expect(fills["Clinched"]).toBe("var(--ty-flag-purple)");
+      expect(fills["Alive"]).toBe("var(--ty-flag-clear)");
     });
 
     test("nothing on the card is a strike-through (the draw commands have no such command)", () => {
-      for (const size of ["square", "wide"] as const) {
+      for (const size of ["feed", "wide"] as const) {
         const types = new Set(buildCard(baseView, size).map((c) => c.type));
-        expect([...types].sort()).toEqual(["line", "rect", "text"]);
-        // the only line is the header divider, which is horizontal and spans the header, not a row
+        expect([...types].sort()).toEqual(["line", "path", "radialGlow", "rect", "text"]);
+        // the only lines are the table header divider and footer hairline, neither of which crosses a row
         const lines = buildCard(baseView, size).filter((c) => c.type === "line");
-        expect(lines).toHaveLength(1);
+        expect(lines).toHaveLength(2);
       }
     });
   });
 
   describe("title info hidden (Off, or Auto while nobody is out)", () => {
-    const texts = (view: CardView, size: "square" | "wide" = "square") =>
+    const texts = (view: CardView, size: "feed" | "wide" = "feed") =>
       buildCard(view, size).filter((c): c is Extract<DrawCommand, { type: "text" }> => c.type === "text");
     const hidden: CardView = { ...baseView, showTitleInfo: false };
 
     test("no STATUS header and no status text on any row", () => {
-      for (const size of ["square", "wide"] as const) {
+      for (const size of ["feed", "wide"] as const) {
         const all = texts(hidden, size).map((c) => c.text);
         expect(all).not.toContain("STATUS");
         expect(all).not.toContain("BEST");
@@ -220,7 +229,7 @@ describe("web/viewModel/card: standings card layout", () => {
     });
 
     test("rank, driver, points and the change column stay", () => {
-      for (const size of ["square", "wide"] as const) {
+      for (const size of ["feed", "wide"] as const) {
         const all = texts(hidden, size).map((c) => c.text);
         for (const header of ["#", "DRIVER", "POINTS", "+/-"]) expect(all).toContain(header);
         expect(all).toContain("VER · Max VERSTAPPEN");
@@ -243,12 +252,14 @@ describe("web/viewModel/card: standings card layout", () => {
       expect(texts({ ...baseView, showTitleInfo: true }).map((c) => c.text)).toContain("STATUS");
     });
 
-    test("only the title info texts are gone: the same commands otherwise", () => {
-      const withInfo = buildCard({ ...baseView, showTitleInfo: true }, "square");
-      const without = buildCard(hidden, "square");
+    test("only the title info texts and status pills are gone: the same commands otherwise", () => {
+      const withInfo = buildCard({ ...baseView, showTitleInfo: true }, "feed");
+      const without = buildCard(hidden, "feed");
       const statusTexts = new Set(["STATUS", "BEST", "Clinched", "Alive", "Long shot", "✕ No title"]);
       const stripped = withInfo.filter(
-        (c) => !(c.type === "text" && (statusTexts.has(c.text) || c.x === 785)),
+        (c) =>
+          !(c.type === "text" && (statusTexts.has(c.text) || c.x === 755)) &&
+          !(c.type === "rect" && c.x === 804),
       );
       expect(without).toEqual(stripped);
     });
@@ -256,7 +267,7 @@ describe("web/viewModel/card: standings card layout", () => {
 
   describe("truncation", () => {
     test("truncates long driver names so they do not overflow", () => {
-      const commands = buildCard(baseView, "square");
+      const commands = buildCard(baseView, "feed");
       const texts = commands.filter((c) => c.type === "text").map((c) => (c as any).text);
 
       const albonText = texts.find((t) => t.includes("ALB"));
@@ -266,13 +277,11 @@ describe("web/viewModel/card: standings card layout", () => {
     });
 
     test("limits row count when given many drivers", () => {
-      const commands = buildCard({ ...baseView, rows: manyRows }, "square");
-      // Find row rank texts
+      const commands = buildCard({ ...baseView, rows: manyRows }, "feed");
       const rankTexts = commands
         .filter((c) => c.type === "text" && (c as any).align === "right")
         .map((c) => (c as any).text);
 
-      // Should have top 10 or 12 rows, not all 25
       expect(rankTexts).toContain("1");
       expect(rankTexts).toContain("10");
       expect(rankTexts).not.toContain("25");
@@ -281,7 +290,7 @@ describe("web/viewModel/card: standings card layout", () => {
 
   describe("right-aligned numerals", () => {
     test("points and delta numerals are right-aligned", () => {
-      const commands = buildCard(baseView, "square");
+      const commands = buildCard(baseView, "feed");
       const rightAlignedTexts = commands
         .filter((c) => c.type === "text" && (c as any).align === "right")
         .map((c) => (c as any).text);
@@ -362,18 +371,18 @@ describe("web/viewModel/card: standings card layout", () => {
     };
 
     test("header says CONSTRUCTOR instead of DRIVER", () => {
-      const texts = buildCard(wccView, "square").filter((c) => c.type === "text").map((c: any) => c.text);
+      const texts = buildCard(wccView, "feed").filter((c) => c.type === "text").map((c: any) => c.text);
       expect(texts).toContain("CONSTRUCTOR");
       expect(texts).not.toContain("DRIVER");
     });
 
-    test("subtitle includes Constructors", () => {
-      const texts = buildCard(wccView, "square").filter((c) => c.type === "text").map((c: any) => c.text);
-      expect(texts.some((t) => t.includes("Constructors"))).toBe(true);
+    test("headline includes CONSTRUCTORS", () => {
+      const texts = buildCard(wccView, "feed").filter((c) => c.type === "text").map((c: any) => c.text);
+      expect(texts.some((t) => t.includes("CONSTRUCTORS"))).toBe(true);
     });
 
     test("constructor rows display team name without driver code prefix", () => {
-      const texts = buildCard(wccView, "square").filter((c) => c.type === "text").map((c: any) => c.text);
+      const texts = buildCard(wccView, "feed").filter((c) => c.type === "text").map((c: any) => c.text);
       expect(texts).toContain("McLaren");
       expect(texts).toContain("Ferrari");
     });
@@ -381,7 +390,7 @@ describe("web/viewModel/card: standings card layout", () => {
 
   describe("Best column (Point 2)", () => {
     test("BEST column header and row values appear when showTitleInfo is true", () => {
-      const commands = buildCard({ ...baseView, showTitleInfo: true }, "square");
+      const commands = buildCard({ ...baseView, showTitleInfo: true }, "feed");
       const texts = commands.filter((c) => c.type === "text").map((c: any) => c.text);
       expect(texts).toContain("BEST");
       expect(texts).toContain("P1");
@@ -389,7 +398,7 @@ describe("web/viewModel/card: standings card layout", () => {
     });
 
     test("BEST column header is absent when showTitleInfo is false", () => {
-      const commands = buildCard({ ...baseView, showTitleInfo: false }, "square");
+      const commands = buildCard({ ...baseView, showTitleInfo: false }, "feed");
       const texts = commands.filter((c) => c.type === "text").map((c: any) => c.text);
       expect(texts).not.toContain("BEST");
     });
@@ -397,7 +406,7 @@ describe("web/viewModel/card: standings card layout", () => {
 
   describe("row count choices (Point 3)", () => {
     test("rowLimit '10' limits rows to 10", () => {
-      const commands = buildCard({ ...baseView, rows: manyRows, rowLimit: "10" }, "square");
+      const commands = buildCard({ ...baseView, rows: manyRows, rowLimit: "10" }, "feed");
       const rankTexts = commands
         .filter((c) => c.type === "text" && (c as any).align === "right")
         .map((c: any) => c.text);
@@ -407,7 +416,7 @@ describe("web/viewModel/card: standings card layout", () => {
     });
 
     test("rowLimit '12' limits rows to 12", () => {
-      const commands = buildCard({ ...baseView, rows: manyRows, rowLimit: "12" }, "square");
+      const commands = buildCard({ ...baseView, rows: manyRows, rowLimit: "12" }, "feed");
       const rankTexts = commands
         .filter((c) => c.type === "text" && (c as any).align === "right")
         .map((c: any) => c.text);
@@ -419,7 +428,7 @@ describe("web/viewModel/card: standings card layout", () => {
     test("positionRange filters rows to custom range, e.g. P3-P15", () => {
       const commands = buildCard(
         { ...baseView, rows: manyRows, positionRange: { from: 3, to: 15 } },
-        "square",
+        "feed",
       );
       const rankTexts = commands
         .filter((c) => c.type === "text" && (c as any).align === "right")
@@ -429,7 +438,7 @@ describe("web/viewModel/card: standings card layout", () => {
       expect(rankTexts).toContain("3");
       expect(rankTexts).toContain("15");
       expect(rankTexts).not.toContain("16");
-      verifyBounds(commands, 1080, 1080);
+      verifyBounds(commands, 1080, 1350);
     });
   });
 
@@ -437,7 +446,7 @@ describe("web/viewModel/card: standings card layout", () => {
     test("displays Simulation to Round when in simulation mode", () => {
       const commands = buildCard(
         { ...baseView, isSimulation: true, simulationRound: 24 },
-        "square",
+        "feed",
       );
       const texts = commands.filter((c) => c.type === "text").map((c: any) => c.text);
       expect(texts.some((t) => t.includes("Simulation to Round 24"))).toBe(true);
@@ -448,10 +457,9 @@ describe("web/viewModel/card: standings card layout", () => {
     test("scales row font and height when few rows are exported", () => {
       const fewRowsCommands = buildCard(
         { ...baseView, rows: mockRows.slice(0, 3) },
-        "square",
+        "feed",
       );
-      verifyBounds(fewRowsCommands, 1080, 1080);
-      // Ensure font size for rank/driver in small list is scaled up (> 20px)
+      verifyBounds(fewRowsCommands, 1080, 1350);
       const rankCmd = fewRowsCommands.find(
         (c) => c.type === "text" && (c as any).text === "1",
       );
@@ -466,12 +474,10 @@ describe("web/viewModel/card: standings card layout", () => {
 
   describe("points display when unchanged (Point 4)", () => {
     test("displays only projected points when points are unchanged", () => {
-      const commands = buildCard(baseView, "square");
+      const commands = buildCard(baseView, "feed");
       const texts = commands.filter((c) => c.type === "text").map((c: any) => c.text);
-      // Row 3 (ALB) has currentPoints 70, projectedPoints 70
       expect(texts).toContain("70");
       expect(texts).not.toContain("70 → 70");
-      // Row 1 (VER) has changed points: 412 -> 437
       expect(texts).toContain("412 → 437");
     });
   });

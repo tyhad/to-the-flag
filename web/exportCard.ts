@@ -4,13 +4,22 @@
  * Resolves design-token CSS vars from the page's computed styles (no raw hex).
  * The share token, write token, and server path never appear in the output.
  */
-import { buildCard, runsStartX, type CardSize, type CardView, type DrawCommand } from "./viewModel/card";
+import {
+  buildCard,
+  cardDimensions,
+  runsStartX,
+  type CardSize,
+  type CardView,
+  type DrawCommand,
+  type ExportTheme,
+} from "./viewModel/card";
+import { themeFilenameSuffix } from "./viewModel/exportTheme";
 import { buildGridCard } from "./viewModel/gridCard";
 import { gridExportFilename, type GridCardView } from "./viewModel/gridExport";
 import { buildPodiumCard, podiumFilename, type PodiumCardView } from "./viewModel/podiumCard";
 import { buildScheduleCard, scheduleFilename, type ScheduleCardView } from "./viewModel/scheduleCard";
 
-export type { CardSize };
+export type { CardSize, ExportTheme };
 
 /** Reads a CSS custom property from the root element's computed style. */
 function cssVar(name: string): string {
@@ -22,18 +31,61 @@ function resolveToken(value: string): string {
   return value.replace(/var\((--[^)]+)\)/g, (_, prop: string) => cssVar(prop) || "currentColor");
 }
 
+/** Fonts used by the Tyhad Design System export cards. Explicitly loaded before canvas drawing. */
+const EXPORT_FONTS = [
+  '600 16px "Barlow Condensed"',
+  '700 16px "Barlow Condensed"',
+  '800 16px "Barlow Condensed"',
+  'italic 800 16px "Barlow Condensed"',
+  '500 16px "Manrope"',
+  '600 16px "Manrope"',
+  '700 16px "Manrope"',
+  '500 16px "JetBrains Mono"',
+  '600 16px "JetBrains Mono"',
+  '700 16px "JetBrains Mono"',
+];
+
 /** Renders a list of DrawCommands onto a 2D canvas context. */
-function renderCommands(ctx: CanvasRenderingContext2D, commands: DrawCommand[]): void {
+export function renderCommands(ctx: CanvasRenderingContext2D, commands: DrawCommand[]): void {
   for (const cmd of commands) {
     if (cmd.type === "rect") {
-      ctx.fillStyle = resolveToken(cmd.fill);
-      if (cmd.radius && cmd.radius > 0) {
-        ctx.beginPath();
-        ctx.roundRect(cmd.x, cmd.y, cmd.width, cmd.height, cmd.radius);
-        ctx.fill();
-      } else {
-        ctx.fillRect(cmd.x, cmd.y, cmd.width, cmd.height);
+      ctx.save();
+      if (cmd.skewX) {
+        const cx = cmd.x + cmd.width / 2;
+        const cy = cmd.y + cmd.height / 2;
+        ctx.translate(cx, cy);
+        ctx.transform(1, 0, Math.tan((cmd.skewX * Math.PI) / 180), 1, 0, 0);
+        ctx.translate(-cx, -cy);
       }
+      ctx.beginPath();
+      if (cmd.radius && cmd.radius > 0) {
+        ctx.roundRect(cmd.x, cmd.y, cmd.width, cmd.height, cmd.radius);
+      } else {
+        ctx.rect(cmd.x, cmd.y, cmd.width, cmd.height);
+      }
+      if (cmd.fill && cmd.fill !== "none") {
+        ctx.fillStyle = resolveToken(cmd.fill);
+        ctx.fill();
+      }
+      if (cmd.stroke) {
+        ctx.strokeStyle = resolveToken(cmd.stroke);
+        ctx.lineWidth = cmd.strokeWidth ?? 1;
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (cmd.type === "radialGlow") {
+      const grad = ctx.createRadialGradient(cmd.cx, cmd.cy, 0, cmd.cx, cmd.cy, cmd.r);
+      grad.addColorStop(0, resolveToken(cmd.innerColor));
+      grad.addColorStop(1, resolveToken(cmd.outerColor));
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    } else if (cmd.type === "path") {
+      ctx.save();
+      ctx.translate(cmd.x, cmd.y);
+      ctx.scale(cmd.scale, cmd.scale);
+      ctx.fillStyle = resolveToken(cmd.fill);
+      ctx.fill(new Path2D(cmd.d), cmd.fillRule ?? "nonzero");
+      ctx.restore();
     } else if (cmd.type === "text") {
       ctx.textBaseline = cmd.baseline;
       if (cmd.runs && cmd.runs.length > 0) {
@@ -77,7 +129,8 @@ async function downloadPng(commands: DrawCommand[], width: number, height: numbe
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not get 2D context from canvas.");
 
-  // Wait for fonts to be ready so text renders with the loaded face.
+  // Explicitly trigger loading of export-only Tyhad fonts (the app UI does not use them in DOM).
+  await Promise.allSettled(EXPORT_FONTS.map((f) => document.fonts.load(f)));
   await document.fonts.ready;
 
   renderCommands(ctx, commands);
@@ -98,43 +151,42 @@ async function downloadPng(commands: DrawCommand[], width: number, height: numbe
       a.click();
       requestAnimationFrame(() => {
         document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
         resolve();
       });
     }, "image/png");
   });
 }
 
-const dimensions = (size: CardSize) => ({ width: size === "wide" ? 1920 : 1080, height: 1080 });
-
 /**
  * Draws the standings card onto an offscreen canvas and downloads it as a PNG.
  *
- * @param view  The card data (assembled by buildCardView).
- * @param size  "square" (1080×1080) or "wide" (1920×1080).
+ * @param view   The card data (assembled by buildCardView).
+ * @param size   "feed" (1080×1350) or "wide" (1920×1080).
+ * @param theme  "dark" (Dark Pitwall) or "light" (Paddock Light).
  */
-export async function exportCard(view: CardView, size: CardSize): Promise<void> {
-  const { width, height } = dimensions(size);
+export async function exportCard(view: CardView, size: CardSize, theme: ExportTheme = "dark"): Promise<void> {
+  const { width, height } = cardDimensions(size);
   const tabPrefix = view.tab === "wcc" ? "wcc-" : "";
-  const filename = `standings-${tabPrefix}${size}-${view.season}-r${view.asOfRound}.png`;
-  await downloadPng(buildCard(view, size), width, height, filename);
+  const filename = `standings-${tabPrefix}${size}-${view.season}-r${view.asOfRound}${themeFilenameSuffix(theme)}.png`;
+  await downloadPng(buildCard(view, size, theme), width, height, filename);
 }
 
 /** Draws the starting-grid card (Phase 8) and downloads it as a PNG. */
-export async function exportGridCard(view: GridCardView, size: CardSize): Promise<void> {
-  const { width, height } = dimensions(size);
-  const filename = gridExportFilename("png", { season: view.season, round: view.round, size, range: view.range });
-  await downloadPng(buildGridCard(view, size), width, height, filename);
+export async function exportGridCard(view: GridCardView, size: CardSize, theme: ExportTheme = "dark"): Promise<void> {
+  const { width, height } = cardDimensions(size);
+  const filename = gridExportFilename("png", { season: view.season, round: view.round, size, range: view.range, theme });
+  await downloadPng(buildGridCard(view, size, theme), width, height, filename);
 }
 
-/** Draws the podium card (1080×1080) and downloads it as a PNG. */
-export async function exportPodiumCard(view: PodiumCardView): Promise<void> {
-  const { width, height } = dimensions("square");
-  await downloadPng(buildPodiumCard(view), width, height, podiumFilename(view));
+/** Draws the podium card (4:5 1080×1350) and downloads it as a PNG. */
+export async function exportPodiumCard(view: PodiumCardView, theme: ExportTheme = "dark"): Promise<void> {
+  const { width, height } = cardDimensions("feed");
+  await downloadPng(buildPodiumCard(view, theme), width, height, podiumFilename(view, theme));
 }
 
-/** Draws the race weekend schedule card (1080×1080) and downloads it as a PNG. */
-export async function exportScheduleCard(view: ScheduleCardView): Promise<void> {
-  const { width, height } = dimensions("square");
-  await downloadPng(buildScheduleCard(view), width, height, scheduleFilename(view));
+/** Draws the race weekend schedule card (4:5 1080×1350) and downloads it as a PNG. */
+export async function exportScheduleCard(view: ScheduleCardView, theme: ExportTheme = "dark"): Promise<void> {
+  const { width, height } = cardDimensions("feed");
+  await downloadPng(buildScheduleCard(view, theme), width, height, scheduleFilename(view, theme));
 }

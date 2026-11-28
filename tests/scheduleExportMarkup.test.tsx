@@ -40,11 +40,12 @@ const withSessions: SeasonState = {
 };
 
 describe("ScheduleExport", () => {
-  test("renders heading, current/next selector, and enabled export button when sessions exist", () => {
+  test("renders heading, current/next selector, theme switch, and enabled export button when sessions exist", () => {
     const html = renderToStaticMarkup(<ScheduleExport state={withSessions} />);
     expect(html).toContain('aria-label="Export weekend schedule"');
     expect(html).toContain(">Weekend schedule</h3>");
     expect(html).toContain('aria-label="Weekend schedule target"');
+    expect(html).toContain('aria-label="Export card theme"');
     expect(html).toContain(">Current weekend</option>");
     expect(html).toContain(">Next weekend</option>");
     expect(html).toContain("Las Vegas Grand Prix · Round 21");

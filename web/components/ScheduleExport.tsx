@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { SeasonState } from "../../engine";
 import { exportScheduleCard } from "../exportCard";
+import { useExportTheme } from "../useExportTheme";
+import { ExportThemeSwitch } from "./ExportThemeSwitch";
 import {
   buildScheduleView,
   defaultScheduleTarget,
@@ -18,6 +20,7 @@ const SELECT = "type-body h-8 min-w-0 rounded-control border border-line bg-s2 p
  */
 export function ScheduleExport({ state }: { state: SeasonState }) {
   const [target, setTarget] = useState<ScheduleTarget>(() => defaultScheduleTarget(state));
+  const [theme, setTheme] = useExportTheme();
   const [exporting, setExporting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -29,7 +32,7 @@ export function ScheduleExport({ state }: { state: SeasonState }) {
     setExporting(true);
     setMessage(null);
     try {
-      await exportScheduleCard(view);
+      await exportScheduleCard(view, theme);
     } catch {
       setMessage("Could not make the picture. Your browser may have blocked it.");
     } finally {
@@ -50,6 +53,7 @@ export function ScheduleExport({ state }: { state: SeasonState }) {
           <option value="now">Current weekend</option>
           <option value="next">Next weekend</option>
         </select>
+        <ExportThemeSwitch theme={theme} onChange={setTheme} />
         <button type="button" disabled={exporting || !view} onClick={() => void exportPicture()} className={BTN_PLAIN}>
           {exporting ? "Exporting…" : "Export picture"}
         </button>

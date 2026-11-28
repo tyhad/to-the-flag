@@ -126,7 +126,8 @@ The *Race* tab is for the race you are about to watch.
 
 ## Export picture (PNG)
 The scenario strip provides an *Export picture* button to render and download a standalone standings card as a PNG:
-- **Sizes:** Square (`1080×1080`, ideal for social media posts) and Wide (`1920×1080`, ideal for streaming screens).
+- **Sizes:** Feed 4:5 (`1080×1350`, ideal for social media carousels and posts) and Wide (`1920×1080`, ideal for streaming screens).
+- **Theme:** Synced **Dark | Light** switch (*Dark Pitwall* `#121417` or *Paddock Light* `#F4F6F8`); Light exports append `-light` to the filename so both versions can be saved together.
 - **Table:** the WDC or the WCC table, whichever tab is open. Rows: Top 10, Top 12, All, or a custom range (for example P3 to P15).
 - **Contents:** Title, current season, as-of round, scenario name, the rows (rank, code/name, team, current → projected points, delta), and the Best place and status tag when the *Title info* choice shows them. When the scenario has locked sessions, the card says it is a simulation up to that round.
 - **Odds:** When the *Likely?* tab has model odds, they are shown alongside with the required `"Model estimate"` label.
@@ -135,15 +136,15 @@ The scenario strip provides an *Export picture* button to render and download a 
 
 ### The starting grid
 The *Race* tab has an *Export* section for the starting grid of the next race:
-- **Picture:** *Export picture* draws the grid like a real one, with pole at the front, the second car on the front row a little further back, and the rows behind it. Only the driver code is written in each box, and pit-lane starters have their own block. Choose the size (square or wide) and the places: All, Top 10, Top 12, or a custom range (for example P6 to P15). A grid that comes from the qualifying order says so on the picture.
+- **Picture:** *Export picture* draws the grid like a real one, with pole at the front, the second car on the front row a little further back, and the rows behind it. Only the driver code is written in each box, and pit-lane starters have their own block. Choose the size (Feed 4:5 or Wide), the theme (Dark or Light), and the places: All, Top 10, Top 12, or a custom range (for example P6 to P15). A grid that comes from the qualifying order says so on the picture.
 - **Data:** *Copy as CSV*, *Copy as JSON*, *Download CSV* and *Download JSON* always give every place (`position,driver,name,team,pit,source`).
 - It exports the saved grid. No write token is needed. How the cards are built and how to add to them: [`docs/EXPORT.md`](docs/EXPORT.md).
 
 ### The podium
-The *Race* tab has a *Podium picture* block: choose *Prediction* or *Race result*, pick P1, P2 and P3 from the season's drivers, and export a 1080×1080 PNG with three steps, the team colors and the team names. A prediction is of the next race and carries your name (*Tyhad | F1 Watchalong's Prediction*); a result is of the last completed race. A sprint weekend is marked on the picture. Nothing is saved, so a reload clears the picks.
+The *Race* tab has a *Podium picture* block: choose *Prediction* or *Race result*, pick P1, P2 and P3 from the season's drivers, choose Dark or Light, and export a 4:5 (`1080×1350`) PNG with three steps, the team colors and the team names. A prediction is of the next race and carries your name (*Tyhad | F1 Watchalong's Prediction*); a result is of the last completed race. A sprint weekend is marked on the picture. Nothing is saved, so a reload clears the picks.
 
 ### The weekend schedule
-The *Race* tab has a *Weekend schedule* block: choose *Current weekend* or *Next weekend* and export a 1080×1080 PNG (`schedule-{season}-r{round}.png`) showing every session in both circuit local time and WIB time.
+The *Race* tab has a *Weekend schedule* block: choose *Current weekend* or *Next weekend*, choose Dark or Light, and export a 4:5 (`1080×1350`) PNG (`schedule-{season}-r{round}[-light].png`) showing every session in both circuit local time and WIB time.
 
 ## If something does not load
 | You see | What to do |

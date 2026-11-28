@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { SeasonState } from "../../engine";
 import { exportPodiumCard } from "../exportCard";
+import { useExportTheme } from "../useExportTheme";
+import { ExportThemeSwitch } from "./ExportThemeSwitch";
 import {
   buildPodiumView,
   podiumDriverOptions,
@@ -21,6 +23,7 @@ const EMPTY: [string, string, string] = ["", "", ""];
  */
 export function PodiumExport({ state }: { state: SeasonState }) {
   const [mode, setMode] = useState<PodiumMode>("prediction");
+  const [theme, setTheme] = useExportTheme();
   const [codes, setCodes] = useState<[string, string, string]>(EMPTY);
   const [exporting, setExporting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -44,7 +47,7 @@ export function PodiumExport({ state }: { state: SeasonState }) {
     setExporting(true);
     setMessage(null);
     try {
-      await exportPodiumCard(view);
+      await exportPodiumCard(view, theme);
     } catch {
       setMessage("Could not make the picture. Your browser may have blocked it.");
     } finally {
@@ -83,6 +86,7 @@ export function PodiumExport({ state }: { state: SeasonState }) {
               ))}
           </select>
         ))}
+        <ExportThemeSwitch theme={theme} onChange={setTheme} />
         <button type="button" disabled={exporting || !ready} onClick={() => void exportPicture()} className={BTN_PLAIN}>
           {exporting ? "Exporting…" : "Export picture"}
         </button>

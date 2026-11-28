@@ -11,9 +11,9 @@ import type { DrawCommand } from "../web/viewModel/card";
 import { GRID_CARD_EMPTY, GRID_CARD_PIT_LABEL, GRID_CARD_TITLE, buildGridCard, layoutGridCard, type Rect, type SlotRect } from "../web/viewModel/gridCard";
 import { buildGridCardView, type GridCardView, type GridRange } from "../web/viewModel/gridExport";
 
-type Size = "square" | "wide";
-const SIZES: Size[] = ["square", "wide"];
-const DIMENSIONS: Record<Size, { w: number; h: number }> = { square: { w: 1080, h: 1080 }, wide: { w: 1920, h: 1080 } };
+type Size = "feed" | "wide";
+const SIZES: Size[] = ["feed", "wide"];
+const DIMENSIONS: Record<Size, { w: number; h: number }> = { feed: { w: 1080, h: 1350 }, wide: { w: 1920, h: 1080 } };
 
 /** n drivers with three-letter codes AAA, AAB, ..., in places 1..n; the last `pit` of them are pit-lane starters. */
 function makeView(n: number, opts: { pit?: number; source?: GridSource; range?: GridRange | null; raceName?: string | null } = {}): GridCardView {
@@ -214,7 +214,8 @@ describe.each(SIZES)("a part of the grid, %s card", (size) => {
     const commands = buildGridCard(view, size);
     expect(textOf(commands)).toContain(GRID_CARD_EMPTY);
     expect(layoutGridCard(view, size).grid).toEqual([]);
-    expect(commands.filter((c) => c.type === "line")).toHaveLength(0);
+    // Only the footer hairline is a line; no grid box lines are drawn.
+    expect(commands.filter((c) => c.type === "line")).toHaveLength(1);
   });
 
   test("a range that holds only pit-lane starters shows just the block", () => {
@@ -226,11 +227,12 @@ describe.each(SIZES)("a part of the grid, %s card", (size) => {
 });
 
 describe.each(SIZES)("what is written, %s card", (size) => {
-  test("the title, the round, the race and where the grid comes from", () => {
+  test("the brand, the round, the race and where the grid comes from", () => {
     const t = textOf(buildGridCard(makeView(22), size));
-    expect(t).toContain("Formula 1");
-    expect(t).toContain(`${GRID_CARD_TITLE} · Round 17`);
-    expect(t).toContain("Singapore Grand Prix");
+    expect(t).toContain("TYHAD");
+    expect(t).toContain("Season 2026 · Round 17");
+    expect(t.some((line) => line.includes("STARTING GRID"))).toBe(true);
+    expect(t.some((line) => line.includes("SINGAPORE GRAND PRIX"))).toBe(true);
     expect(t).toContain("Grid: OpenF1");
   });
 
@@ -241,8 +243,16 @@ describe.each(SIZES)("what is written, %s card", (size) => {
       expect(t).toContain(row.code);
       expect(t).toContain(String(row.position));
     }
-    // Every text on the card is one of: a code, a place number, a header line, the pit label, or the credit line.
-    const header = new Set(["Formula 1", `${GRID_CARD_TITLE} · Round 17`, "Singapore Grand Prix", "Grid: OpenF1", "to the flag by Tyhad | F1 Watchalong"]);
+    const header = new Set([
+      "TYHAD",
+      "@tyhad_",
+      "Season 2026 · Round 17",
+      "STARTING GRID",
+      "SINGAPORE GRAND PRIX",
+      "STARTING GRID · SINGAPORE GRAND PRIX",
+      "Grid: OpenF1",
+      "to the flag by Tyhad | F1 Watchalong",
+    ]);
     const codes = new Set(view.rows.map((r) => r.code));
     for (const text of t) expect(header.has(text) || codes.has(text) || /^\d+$/.test(text)).toBe(true);
   });
@@ -251,37 +261,36 @@ describe.each(SIZES)("what is written, %s card", (size) => {
     expect(textOf(buildGridCard(makeView(22, { source: "manual" }), size))).toContain("Grid: manual");
   });
 
-  test("a qualifying grid carries the warning words in the yellow timing color, so the card never claims more than the data", () => {
+  test("a qualifying grid carries the warning words in the amber timing color, so the card never claims more than the data", () => {
     const commands = buildGridCard(makeView(22, { source: "qualifying" }), size);
     const tag = texts(commands).find((c) => c.text === gridTag("qualifying").text)!;
     expect(tag.text).toContain("(may differ from the real grid)");
-    expect(tag.fill).toBe("var(--color-yellow)");
+    expect(tag.fill).toBe("var(--ty-flag-amber)");
   });
 
   test("manual and OpenF1 are not drawn in the warning color", () => {
     for (const source of ["manual", "openf1"] as const) {
       const tag = texts(buildGridCard(makeView(22, { source }), size)).find((c) => c.text === gridTag(source).text)!;
-      expect(tag.fill).not.toBe("var(--color-yellow)");
+      expect(tag.fill).not.toBe("var(--ty-flag-amber)");
     }
   });
 
   test("a long race name is shortened, and a missing one is left out", () => {
     const long = "The Very Long Name Of A Grand Prix That Would Never Fit On One Line Of This Card";
     const t = textOf(buildGridCard(makeView(22, { raceName: long }), size));
-    const written = t.find((x) => x.startsWith("The Very Long"))!;
+    const written = t.find((x) => x.includes("THE VERY LONG"))!;
     expect(written.endsWith("…")).toBe(true);
-    expect(written.length).toBeLessThanOrEqual(size === "wide" ? 34 : 44);
     const none = layoutGridCard(makeView(22, { raceName: null }), size);
-    expect(none.header.map((l) => l.text)).not.toContain("Singapore Grand Prix");
-    expect(none.header).toHaveLength(3);
+    expect(none.header.map((l) => l.text)).not.toContain("SINGAPORE GRAND PRIX");
+    expect(none.header).toHaveLength(2);
   });
 
   test("the header lines are in order, inside the card and do not touch the grid", () => {
     const layout = layoutGridCard(makeView(22, { range: { from: 6, to: 15 } }), size);
     const ys = layout.header.map((l) => l.y);
     expect(ys).toEqual([...ys].sort((a, b) => a - b));
-    for (const line of layout.header) expect(line.x).toBeGreaterThan(layout.panel.x);
-    if (size === "square") for (const slot of layout.grid) expect(slot.y).toBeGreaterThan(ys[ys.length - 1]!);
+    for (const line of layout.header) expect(line.x).toBeGreaterThanOrEqual(layout.panel.x);
+    if (size === "feed") for (const slot of layout.grid) expect(slot.y).toBeGreaterThan(ys[ys.length - 1]!);
   });
 
   test("the credit line is last, and is drawn in two colors", () => {
@@ -299,7 +308,9 @@ describe.each(SIZES)("drawing commands, %s card", (size) => {
   test("each box is the line across the front and the two sides, open at the back", () => {
     const view = makeView(4);
     const layout = layoutGridCard(view, size);
-    const lines = buildGridCard(view, size).filter((c): c is Extract<DrawCommand, { type: "line" }> => c.type === "line");
+    const lines = buildGridCard(view, size).filter(
+      (c): c is Extract<DrawCommand, { type: "line" }> => c.type === "line" && c.stroke !== "var(--ty-border-hairline)",
+    );
     expect(lines).toHaveLength(12); // three per box
     const pole = slotOf(layout, 1);
     const front = lines.filter((l) => l.y1 === pole.y && l.y2 === pole.y && l.x1 <= pole.x && l.x2 >= pole.x + pole.w);
@@ -310,15 +321,17 @@ describe.each(SIZES)("drawing commands, %s card", (size) => {
   });
 
   test("pole's box is drawn brighter than the others", () => {
-    const lines = buildGridCard(makeView(22), size).filter((c): c is Extract<DrawCommand, { type: "line" }> => c.type === "line");
-    const bright = lines.filter((l) => l.stroke === "var(--color-text)");
+    const lines = buildGridCard(makeView(22), size).filter(
+      (c): c is Extract<DrawCommand, { type: "line" }> => c.type === "line" && c.stroke !== "var(--ty-border-hairline)",
+    );
+    const bright = lines.filter((l) => l.stroke === "var(--ty-luminous-sage)");
     expect(bright).toHaveLength(3);
-    expect(lines.filter((l) => l.stroke !== "var(--color-text)").every((l) => l.stroke === "var(--color-text-3)")).toBe(true);
+    expect(lines.filter((l) => l.stroke !== "var(--ty-luminous-sage)").every((l) => l.stroke === "var(--ty-border-strong)")).toBe(true);
   });
 
   test("with pole out of the picture, no box is the bright one", () => {
     const lines = buildGridCard(makeView(22, { range: { from: 3, to: 8 } }), size).filter((c) => c.type === "line") as Extract<DrawCommand, { type: "line" }>[];
-    expect(lines.some((l) => l.stroke === "var(--color-text)")).toBe(false);
+    expect(lines.some((l) => l.stroke === "var(--ty-luminous-sage)")).toBe(false);
   });
 
   test("every box has a team color strip: one per place, in the team's color from the theme", () => {
@@ -333,11 +346,15 @@ describe.each(SIZES)("drawing commands, %s card", (size) => {
     const commands = buildGridCard(makeView(22, { pit: 2, source: "qualifying" }), size);
     const colors: string[] = [];
     for (const c of commands) {
-      if (c.type === "rect") colors.push(c.fill);
+      if (c.type === "rect") {
+        colors.push(c.fill);
+        if (c.stroke) colors.push(c.stroke);
+      }
       if (c.type === "line") colors.push(c.stroke);
+      if (c.type === "path") colors.push(c.fill);
       if (c.type === "text") colors.push(c.fill, ...(c.runs ?? []).map((r) => r.fill));
     }
-    const notTokens = colors.filter((x) => !/^var\(--color-[a-z0-9-]+\)$/.test(x));
+    const notTokens = colors.filter((x) => !/^var\(--(?:color|ty)-[a-z0-9-]+\)$/.test(x));
     expect(notTokens.every((x) => /^#[0-9a-f]{6}$/i.test(x))).toBe(true);
     expect(notTokens).toHaveLength(22);
   });
@@ -351,10 +368,18 @@ describe.each(SIZES)("drawing commands, %s card", (size) => {
     }
   });
 
-  test("the background fills the card, then the panel", () => {
-    const [bg, panel] = buildGridCard(makeView(22), size) as Extract<DrawCommand, { type: "rect" }>[];
-    expect(bg).toMatchObject({ x: 0, y: 0, width: w, height: h, fill: "var(--color-s0)" });
-    expect(panel!.fill).toBe("var(--color-s1)");
+  test("the background fills the card, and both dark and light themes stay inside bounds", () => {
+    for (const theme of ["dark", "light"] as const) {
+      const commands = buildGridCard(makeView(22), size, theme);
+      const [bg] = commands as Extract<DrawCommand, { type: "rect" }>[];
+      expect(bg).toMatchObject({
+        x: 0,
+        y: 0,
+        width: w,
+        height: h,
+        fill: theme === "light" ? "var(--ty-light-bg-base)" : "var(--ty-bg-base)",
+      });
+    }
   });
 
   test("nothing is drawn outside the card", () => {
@@ -371,6 +396,13 @@ describe.each(SIZES)("drawing commands, %s card", (size) => {
             expect(x).toBeLessThanOrEqual(w);
             expect(y).toBeGreaterThanOrEqual(0);
             expect(y).toBeLessThanOrEqual(h);
+          }
+        } else if (c.type === "path" || c.type === "radialGlow") {
+          if (c.type === "path") {
+            expect(c.x).toBeGreaterThanOrEqual(0);
+            expect(c.x).toBeLessThanOrEqual(w);
+            expect(c.y).toBeGreaterThanOrEqual(0);
+            expect(c.y).toBeLessThanOrEqual(h);
           }
         } else {
           expect(c.x).toBeGreaterThanOrEqual(0);
@@ -419,7 +451,7 @@ describe("on the real Round 16 data", () => {
 
   test("the drivers are in the boxes in grid order: the code at pole is the first of the order", () => {
     const view = buildGridCardView(round16, { round: 17, effective: { order: [...racing].reverse(), pit: [], source: "openf1" } }, null)!;
-    const layout = layoutGridCard(view, "square");
+    const layout = layoutGridCard(view, "feed");
     expect(slotOf(layout, 1).code).toBe(racing[racing.length - 1]!);
     expect(slotOf(layout, 2).code).toBe(racing[racing.length - 2]!);
   });

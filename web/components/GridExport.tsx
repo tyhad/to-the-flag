@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { exportGridCard } from "../exportCard";
 import { copyText, downloadText } from "../exportText";
+import { useExportTheme } from "../useExportTheme";
+import { ExportThemeSwitch } from "./ExportThemeSwitch";
 import type { CardSize } from "../viewModel/card";
 import type { GridInfo } from "../viewModel/grid";
 import {
@@ -35,7 +37,8 @@ const SELECT = "type-body h-8 min-w-0 rounded-control border border-line bg-s2 p
  * JSON to copy or download. Reading and exporting need no token. The picture and the data are of the saved grid.
  */
 export function GridExport({ state, info, unsavedChanges }: GridExportProps) {
-  const [size, setSize] = useState<CardSize>("square");
+  const [size, setSize] = useState<CardSize>("feed");
+  const [theme, setTheme] = useExportTheme();
   const [choice, setChoice] = useState<GridRangeChoice>("all");
   const [customFrom, setCustomFrom] = useState(1);
   const [customTo, setCustomTo] = useState(10);
@@ -54,7 +57,7 @@ export function GridExport({ state, info, unsavedChanges }: GridExportProps) {
     setExporting(true);
     setMessage(null);
     try {
-      await exportGridCard(view, size);
+      await exportGridCard(view, size, theme);
     } catch {
       setMessage("Could not make the picture. Your browser may have blocked it.");
     } finally {
@@ -79,7 +82,7 @@ export function GridExport({ state, info, unsavedChanges }: GridExportProps) {
 
       <div className="flex flex-wrap items-center gap-2">
         <select aria-label="Export picture size" value={size} onChange={(e) => setSize(e.target.value as CardSize)} className={SELECT}>
-          <option value="square">Square (1080×1080)</option>
+          <option value="feed">Feed 4:5 (1080×1350)</option>
           <option value="wide">Wide (1920×1080)</option>
         </select>
         <select
@@ -116,6 +119,7 @@ export function GridExport({ state, info, unsavedChanges }: GridExportProps) {
             />
           </div>
         ) : null}
+        <ExportThemeSwitch theme={theme} onChange={setTheme} />
         <button type="button" disabled={exporting || problem !== null} onClick={() => void exportPicture()} className={BTN_PLAIN}>
           {exporting ? "Exporting…" : "Export picture"}
         </button>

@@ -181,8 +181,9 @@ describe("resolveGridRange", () => {
 });
 
 describe("file names", () => {
-  test("the picture: size, season, round, and the places when it is a part of the grid", () => {
-    expect(gridExportFilename("png", { season: 2026, round: 17, size: "square" })).toBe("starting-grid-square-2026-r17.png");
+  test("the picture: size, season, round, range and light suffix when light", () => {
+    expect(gridExportFilename("png", { season: 2026, round: 17, size: "feed" })).toBe("starting-grid-feed-2026-r17.png");
+    expect(gridExportFilename("png", { season: 2026, round: 17, size: "feed", theme: "light" })).toBe("starting-grid-feed-2026-r17-light.png");
     expect(gridExportFilename("png", { season: 2026, round: 17, size: "wide", range: { from: 6, to: 15 } })).toBe("starting-grid-wide-2026-r17-p6-p15.png");
   });
 

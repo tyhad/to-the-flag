@@ -18,6 +18,14 @@ page state ──▶ buildCardView()  ──▶ CardView ──▶ buildCard(vie
 | Draw | `web/exportCard.ts` | Browser only. Resolves `var(--token)` from the page, draws the commands on a canvas, downloads the PNG. | by hand, in a browser |
 | Controls | `web/components/ScenarioStrip.tsx` | Size, rows and custom range, and the Export picture button. | by hand, in a browser |
 
+## Visual system (Tyhad Design System — Brand Book Section 5)
+
+All four PNG export cards use the export-only `--ty-*` (Dark Pitwall) and `--ty-light-*` (Paddock Light) tokens defined in `web/styles/theme.css` and the self-hosted Tyhad font trinity in `web/styles/fonts.css` (`Barlow Condensed` 600–800/800i, `Manrope`, `JetBrains Mono`). The live app UI stays on its own `--color-*` and `--font-*` tokens and is untouched, except for the compact `Dark | Light` `ExportThemeSwitch` (synced across all 4 export controls via `localStorage`).
+
+- **Sizes:** **Feed 4:5 (`1080×1350`)** for social carousels and posts (all four cards), plus **Wide (`1920×1080`)** on Standings and Starting Grid.
+- **Dual-mode polarity & filenames:** **Dark Pitwall** (`#121417` full-bleed canvas with subtle top-right sage atmosphere + `#1A1D22` sub-surface cards, `#98D87E` Luminous Sage accents) and **Paddock Light** (`#F4F6F8` canvas + `#FFFFFF` sub-surface cards, `#55694B` Tactical Sage Deep accents). Light exports append `-light` before `.png` (e.g. `schedule-2026-r22-light.png`) so Dark and Light slides never overwrite each other.
+- **Brand signature:** Full-bleed layout with the dual-tone **Tyhad Chicane Mark** + `TYHAD` (800 italic Barlow Condensed) lockup, two-tone `Barlow Condensed 800` hero headlines, `-10deg` skewed motorsport badges, status pills (`CLINCHED`, `ALIVE`, `LONG SHOT`, while `✕ No title` stays muted without fill or strike-through), and the editorial footer (`to the flag by Tyhad | F1 Watchalong` + `@tyhad_`).
+
 ## What the card contains today
 
 - **Sizes:** square 1080×1080 (margin 36) and wide 1920×1080 (margin 48). Every command must stay inside the canvas.

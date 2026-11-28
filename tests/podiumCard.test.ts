@@ -86,8 +86,9 @@ describe("the data", () => {
     expect(buildPodiumView({ ...season, asOfRound: 5 }, "prediction", picks)).toBeNull();
   });
 
-  test("the file name says the mode and the round", () => {
+  test("the file name says the mode, the round, and -light when light", () => {
     expect(podiumFilename(view)).toBe("podium-prediction-2026-r4.png");
+    expect(podiumFilename(view, "light")).toBe("podium-prediction-2026-r4-light.png");
     expect(podiumFilename(buildPodiumView(season, "result", picks)!)).toBe("podium-result-2026-r3.png");
   });
 });
@@ -95,7 +96,9 @@ describe("the data", () => {
 describe("the layout", () => {
   const layout = layoutPodiumCard(view);
 
-  test("everything stays inside the card", () => {
+  test("is 4:5 (1080x1350) and everything stays inside the card", () => {
+    expect(layout.width).toBe(1080);
+    expect(layout.height).toBe(1350);
     const canvas: Rect = { x: 0, y: 0, w: layout.width, h: layout.height };
     expect(inside(layout.panel, canvas)).toBe(true);
     for (const block of layout.blocks) expect(inside(block, layout.panel)).toBe(true);
@@ -123,9 +126,16 @@ describe("the layout", () => {
     }
   });
 
-  test("the header names the season, the round, the race and the sprint weekend", () => {
-    expect(layout.header.map((l) => l.text)).toEqual(["Formula 1", "Season 2026 · Round 4", "Round 4", SPRINT_WEEKEND_NOTE]);
+  test("the header names the race podium, the season, the round and the sprint weekend", () => {
+    expect(layout.header.map((l) => l.text)).toEqual(["ROUND 4 PODIUM", "Season 2026 · Round 4", SPRINT_WEEKEND_NOTE]);
     expect(layout.mode.text).toBe(PODIUM_MODE_LABEL.prediction);
+  });
+
+  test("supports both dark and light themes", () => {
+    const darkBg = buildPodiumCard(view, "dark")[0] as Extract<DrawCommand, { type: "rect" }>;
+    const lightBg = buildPodiumCard(view, "light")[0] as Extract<DrawCommand, { type: "rect" }>;
+    expect(darkBg.fill).toBe("var(--ty-bg-base)");
+    expect(lightBg.fill).toBe("var(--ty-light-bg-base)");
   });
 
   test("a race without a sprint has no sprint line", () => {

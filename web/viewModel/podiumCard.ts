@@ -1,17 +1,22 @@
 /**
- * The podium card: P1, P2 and P3 on three steps, for a prediction or a race result. Pure: data in, drawing
- * commands out, no DOM and no canvas. Drawn by the same renderer as the other cards (`web/exportCard.ts`).
- *
- *   - The picks start empty in the page; this file only lays out three codes.
- *   - P2 is on the left, P1 in the centre and tallest, P3 on the right and lowest.
- *   - Each block has a team color strip, the place, the driver code and the team name when the data has one.
- *   - Prediction is the owner's own guess, so the picture never says "Model estimate".
- *   - A sprint weekend is named on the picture; the flag comes from the data (`RoundInfo.hasSprint`).
+ * The podium card (4:5 1080×1350): P1, P2 and P3 on three steps, for a prediction or a race result.
+ * Pure: data in, drawing commands out, no DOM and no canvas.
+ * Styled with the Tyhad Design System ("The Luminous Pitwall" & "Paddock Light") Brand Book Section 5.
  */
 import { activeDrivers, teamCars } from "../../engine";
 import type { SeasonState } from "../../engine";
 import { teamColor } from "../theme/teams";
-import { buildCreditCommand, type DrawCommand } from "./card";
+import {
+  buildBrandLockupCommands,
+  buildCanvasBgCommands,
+  buildEditorialFooterCommands,
+  buildSkewedBadgeCommands,
+  cardDimensions,
+  exportPalette,
+  type DrawCommand,
+  type ExportTheme,
+} from "./card";
+import { themeFilenameSuffix } from "./exportTheme";
 
 export type PodiumMode = "prediction" | "result";
 
@@ -53,6 +58,7 @@ export interface PodiumHeaderLine {
   y: number;
   font: string;
   fill: string;
+  runs?: { text: string; fill: string }[];
 }
 
 export interface PodiumCardLayout {
@@ -136,70 +142,93 @@ export function buildPodiumView(
   };
 }
 
-/** `podium-prediction-2026-r17.png` / `podium-result-2026-r16.png`. */
-export function podiumFilename(view: PodiumCardView): string {
-  return `podium-${view.mode}-${view.season}-r${view.round}.png`;
+/** `podium-prediction-2026-r17.png` / `podium-prediction-2026-r17-light.png`. */
+export function podiumFilename(view: PodiumCardView, theme: ExportTheme = "dark"): string {
+  return `podium-${view.mode}-${view.season}-r${view.round}${themeFilenameSuffix(theme)}.png`;
 }
 
-const MARGIN = 36;
-const WIDTH = 1080;
-const HEIGHT = 1080;
+const PAD_X = 64;
+const PAD_TOP = 64;
+const PAD_BOTTOM = 52;
 
 /** The step heights, as a share of the space there is. P1 is the tallest. */
-const HEIGHT_RATIO: Record<1 | 2 | 3, number> = { 1: 0.92, 2: 0.78, 3: 0.66 };
+const HEIGHT_RATIO: Record<1 | 2 | 3, number> = { 1: 0.9, 2: 0.76, 3: 0.64 };
 const LEFT_TO_RIGHT: (1 | 2 | 3)[] = [2, 1, 3];
 
 function truncate(text: string, maxLength: number): string {
   return text.length <= maxLength ? text : text.slice(0, maxLength - 1) + "…";
 }
 
-/** Where everything goes. The drawing is made from this, and so are the bounds tests. */
-export function layoutPodiumCard(view: PodiumCardView): PodiumCardLayout {
-  const panel: Rect = { x: MARGIN, y: MARGIN, w: WIDTH - MARGIN * 2, h: HEIGHT - MARGIN * 2 };
-  const leftX = MARGIN + 32;
-  const rightX = MARGIN + panel.w - 32;
-  const creditY = HEIGHT - MARGIN - 12;
+/** Where everything goes on the 4:5 (1080×1350) canvas. */
+export function layoutPodiumCard(view: PodiumCardView, theme: ExportTheme = "dark"): PodiumCardLayout {
+  const { width, height } = cardDimensions("feed");
+  const p = exportPalette(theme);
+  const panel: Rect = { x: PAD_X, y: PAD_TOP, w: width - PAD_X * 2, h: height - PAD_TOP - PAD_BOTTOM };
+  const leftX = panel.x;
+  const rightX = panel.x + panel.w;
+  const creditY = height - PAD_BOTTOM;
+  const brandY = PAD_TOP + 18;
 
-  const lines: { text: string; font: string; fill: string; step: number }[] = [
-    { text: "Formula 1", font: "700 34px var(--font-display)", fill: "var(--color-text)", step: 40 },
-    {
-      text: `Season ${view.season} · Round ${view.round}`,
-      font: "600 26px var(--font-display)",
-      fill: "var(--color-text)",
-      step: 32,
-    },
-  ];
+  const header: PodiumHeaderLine[] = [];
+  let y = brandY + 74;
+
   if (view.raceName) {
-    lines.push({
-      text: truncate(view.raceName, 44),
-      font: "500 20px var(--font-ui)",
-      fill: "var(--color-text-2)",
-      step: 28,
+    const raceText = truncate(view.raceName.toUpperCase(), 28);
+    header.push({
+      text: `${raceText} PODIUM`,
+      x: leftX,
+      y,
+      font: "italic 800 54px var(--ty-font-display)",
+      fill: p.inkPrimary,
+      runs: [
+        { text: `${raceText} `, fill: p.inkPrimary },
+        { text: "PODIUM", fill: p.accent },
+      ],
     });
-  }
-  if (view.hasSprint) {
-    lines.push({
-      text: SPRINT_WEEKEND_NOTE,
-      font: "600 17px var(--font-ui)",
-      fill: "var(--color-text-2)",
-      step: 28,
+    y += 48;
+  } else {
+    header.push({
+      text: "GRAND PRIX PODIUM",
+      x: leftX,
+      y,
+      font: "italic 800 54px var(--ty-font-display)",
+      fill: p.inkPrimary,
+      runs: [
+        { text: "GRAND PRIX ", fill: p.inkPrimary },
+        { text: "PODIUM", fill: p.accent },
+      ],
     });
+    y += 48;
   }
-  let y = MARGIN + 36;
-  const header: PodiumHeaderLine[] = lines.map((line) => {
-    const placed = { text: line.text, x: leftX, y, font: line.font, fill: line.fill };
-    y += line.step;
-    return placed;
-  });
 
-  const areaTop = y + 8;
-  const baseY = creditY - 26;
+  header.push({
+    text: `Season ${view.season} · Round ${view.round}`,
+    x: leftX,
+    y,
+    font: "600 18px var(--ty-font-mono)",
+    fill: p.inkSecondary,
+  });
+  y += 32;
+
+  if (view.hasSprint) {
+    header.push({
+      text: SPRINT_WEEKEND_NOTE,
+      x: leftX,
+      y,
+      font: "700 15px var(--ty-font-mono)",
+      fill: p.accent,
+    });
+    y += 28;
+  }
+
+  const areaTop = y + 26;
+  const baseY = creditY - 52;
   const areaH = baseY - areaTop;
   const gap = 24;
   const blockW = Math.floor((rightX - leftX - gap * 2) / 3);
 
   const blocks = LEFT_TO_RIGHT.map((position, index) => {
-    const pick = view.picks.find((p) => p.position === position)!;
+    const pick = view.picks.find((pk) => pk.position === position)!;
     const h = Math.round(areaH * HEIGHT_RATIO[position]);
     return {
       position,
@@ -214,35 +243,55 @@ export function layoutPodiumCard(view: PodiumCardView): PodiumCardLayout {
   });
 
   return {
-    width: WIDTH,
-    height: HEIGHT,
+    width,
+    height,
     panel,
     header,
     mode: {
       text: PODIUM_MODE_LABEL[view.mode],
-      x: rightX,
-      y: MARGIN + 36,
-      font: "600 17px var(--font-ui)",
-      fill: "var(--color-text-2)",
+      x: rightX - 6,
+      y: brandY,
+      font: "700 14px var(--ty-font-mono)",
+      fill: view.mode === "prediction" ? p.accent : p.inkPrimary,
     },
     blocks,
     creditY,
   };
 }
 
-/** One step: its panel, the team color strip and the three lines of text. */
-function blockCommands(block: PodiumBlock): DrawCommand[] {
+/** One step: sub-surface card, centered team swatch pill, place, jumbo driver code, team name. */
+function blockCommands(block: PodiumBlock, theme: ExportTheme): DrawCommand[] {
+  const p = exportPalette(theme);
   const centerX = block.x + block.w / 2;
+  const isFirst = block.position === 1;
   const commands: DrawCommand[] = [
-    { type: "rect", x: block.x, y: block.y, width: block.w, height: block.h, fill: "var(--color-s0)", radius: 12 },
-    { type: "rect", x: block.x, y: block.y, width: block.w, height: 8, fill: teamColor(block.teamId), radius: 3 },
+    {
+      type: "rect",
+      x: block.x,
+      y: block.y,
+      width: block.w,
+      height: block.h,
+      fill: isFirst ? p.sageTint : p.bgSurface,
+      stroke: isFirst ? p.sageBorder : p.borderHairline,
+      strokeWidth: 1,
+      radius: 14,
+    },
+    {
+      type: "rect",
+      x: centerX - 36,
+      y: block.y + 20,
+      width: 72,
+      height: 8,
+      fill: teamColor(block.teamId),
+      radius: 4,
+    },
     {
       type: "text",
       text: `P${block.position}`,
       x: centerX,
-      y: block.y + 54,
-      font: "700 46px var(--font-display)",
-      fill: "var(--color-text-2)",
+      y: block.y + 68,
+      font: "700 38px var(--ty-font-mono)",
+      fill: isFirst ? p.accent : p.inkSecondary,
       align: "center",
       baseline: "middle",
     },
@@ -250,9 +299,9 @@ function blockCommands(block: PodiumBlock): DrawCommand[] {
       type: "text",
       text: block.code,
       x: centerX,
-      y: block.y + Math.round(block.h * 0.5),
-      font: "700 76px var(--font-display)",
-      fill: "var(--color-text)",
+      y: block.y + Math.round(block.h * 0.54),
+      font: "800 92px var(--ty-font-display)",
+      fill: p.inkPrimary,
       align: "center",
       baseline: "middle",
     },
@@ -262,9 +311,9 @@ function blockCommands(block: PodiumBlock): DrawCommand[] {
       type: "text",
       text: truncate(block.teamName, 24),
       x: centerX,
-      y: block.y + block.h - 36,
-      font: "500 21px var(--font-ui)",
-      fill: "var(--color-text-2)",
+      y: block.y + block.h - 40,
+      font: "600 19px var(--ty-font-body)",
+      fill: p.inkSecondary,
       align: "center",
       baseline: "middle",
     });
@@ -272,27 +321,43 @@ function blockCommands(block: PodiumBlock): DrawCommand[] {
   return commands;
 }
 
-/** The podium card (1080×1080) as drawing commands. */
-export function buildPodiumCard(view: PodiumCardView): DrawCommand[] {
-  const layout = layoutPodiumCard(view);
-  const commands: DrawCommand[] = [
-    { type: "rect", x: 0, y: 0, width: layout.width, height: layout.height, fill: "var(--color-s0)" },
-    { type: "rect", x: layout.panel.x, y: layout.panel.y, width: layout.panel.w, height: layout.panel.h, fill: "var(--color-s1)", radius: 12 },
-  ];
-  for (const line of layout.header) {
-    commands.push({ type: "text", text: line.text, x: line.x, y: line.y, font: line.font, fill: line.fill, align: "left", baseline: "middle" });
-  }
-  commands.push({
-    type: "text",
-    text: layout.mode.text,
-    x: layout.mode.x,
-    y: layout.mode.y,
-    font: layout.mode.font,
-    fill: layout.mode.fill,
-    align: "right",
-    baseline: "middle",
+/** The podium card (4:5 1080×1350) as drawing commands. */
+export function buildPodiumCard(view: PodiumCardView, theme: ExportTheme = "dark"): DrawCommand[] {
+  const layout = layoutPodiumCard(view, theme);
+  const p = exportPalette(theme);
+  const leftX = layout.panel.x;
+  const rightX = layout.panel.x + layout.panel.w;
+  const brandY = layout.panel.y + 18;
+
+  const badge = buildSkewedBadgeCommands(layout.mode.text, layout.mode.x, layout.mode.y, {
+    fill: view.mode === "prediction" ? p.sageTint : p.bgElevated,
+    stroke: view.mode === "prediction" ? p.sageBorder : p.borderHairline,
+    textColor: layout.mode.fill,
+    fontSize: 14,
+    height: 34,
+    padX: 16,
   });
-  for (const block of layout.blocks) commands.push(...blockCommands(block));
-  commands.push(buildCreditCommand(layout.width / 2, layout.creditY));
+
+  const commands: DrawCommand[] = [
+    ...buildCanvasBgCommands(layout.width, layout.height, theme),
+    ...buildBrandLockupCommands(leftX, brandY, 30, 30, "left", theme),
+    ...badge.commands,
+  ];
+
+  for (const line of layout.header) {
+    commands.push({
+      type: "text",
+      text: line.text,
+      x: line.x,
+      y: line.y,
+      font: line.font,
+      fill: line.fill,
+      align: "left",
+      baseline: "middle",
+      runs: line.runs,
+    });
+  }
+  for (const block of layout.blocks) commands.push(...blockCommands(block, theme));
+  commands.push(...buildEditorialFooterCommands(leftX, rightX, layout.creditY, theme));
   return commands;
 }

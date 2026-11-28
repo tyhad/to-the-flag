@@ -6,6 +6,8 @@
  * step. Nothing here carries a token, a path or a note.
  */
 import { teamCars, type SeasonState } from "../../engine";
+import type { CardSize } from "./card";
+import { themeFilenameSuffix, type ExportTheme } from "./exportTheme";
 import type { GridSource } from "./grid";
 
 /** The grid in use, as `GET /api/grid` gives it. */
@@ -118,16 +120,18 @@ export function resolveGridRange(choice: GridRangeChoice, custom: GridRange, tot
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * `starting-grid-square-2026-r17.png`, `starting-grid-2026-r17-p6-p15.png` for a part of the grid,
- * `starting-grid-2026-r17.csv`. Only the season, the round and the choices: nothing else goes into a name.
+ * `starting-grid-feed-2026-r17.png`, `starting-grid-feed-2026-r17-light.png`,
+ * `starting-grid-2026-r17-p6-p15.png` for a part of the grid, `starting-grid-2026-r17.csv`.
+ * Only the season, the round and the choices: nothing else goes into a name.
  */
 export function gridExportFilename(
   kind: "png" | "csv" | "json",
-  parts: { season: number; round: number; size?: "square" | "wide"; range?: GridRange | null },
+  parts: { season: number; round: number; size?: CardSize; range?: GridRange | null; theme?: ExportTheme },
 ): string {
   const size = kind === "png" && parts.size ? `${parts.size}-` : "";
   const range = kind === "png" && parts.range ? `-p${parts.range.from}-p${parts.range.to}` : "";
-  return `starting-grid-${size}${parts.season}-r${parts.round}${range}.${kind}`;
+  const themeSuffix = kind === "png" && parts.theme ? themeFilenameSuffix(parts.theme) : "";
+  return `starting-grid-${size}${parts.season}-r${parts.round}${range}${themeSuffix}.${kind}`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

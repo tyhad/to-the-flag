@@ -126,6 +126,7 @@ describe("scheduleCard", () => {
     expect(view.rows[2]!.isMain).toBe(true);
     expect(layoutScheduleCard(view).columns[2]!.label).toBe("WIB time");
     expect(scheduleFilename(view)).toBe("schedule-2026-r21.png");
+    expect(scheduleFilename(view, "light")).toBe("schedule-2026-r21-light.png");
   });
 
   test("builds next weekend including sprint flag and handles missing targets", () => {
@@ -137,26 +138,28 @@ describe("scheduleCard", () => {
     expect(scheduleRaceLine(base, "now")).toBe("No current race weekend in the data.");
   });
 
-  test("every layout box and text stays inside the 1080×1080 canvas without overlap", () => {
+  test("every layout box and text stays inside the 1080×1350 canvas without overlap in both themes", () => {
     const view = buildScheduleView(season, "next", "Asia/Jakarta")!;
-    const layout = layoutScheduleCard(view);
-    const commands = buildScheduleCard(view);
+    for (const theme of ["dark", "light"] as const) {
+      const layout = layoutScheduleCard(view, theme);
+      const commands = buildScheduleCard(view, theme);
 
-    expect(layout.width).toBe(1080);
-    expect(layout.height).toBe(1080);
-    for (let i = 0; i < layout.rows.length; i++) {
-      const r = layout.rows[i]!;
-      expect(r.x).toBeGreaterThanOrEqual(layout.panel.x);
-      expect(r.x + r.w).toBeLessThanOrEqual(layout.panel.x + layout.panel.w);
-      expect(r.y + r.h).toBeLessThan(layout.creditY);
-      if (i > 0) expect(r.y).toBeGreaterThanOrEqual(layout.rows[i - 1]!.y + layout.rows[i - 1]!.h);
-    }
-    const texts = commands.filter((c): c is Extract<DrawCommand, { type: "text" }> => c.type === "text");
-    for (const t of texts) {
-      expect(t.x).toBeGreaterThanOrEqual(0);
-      expect(t.x).toBeLessThanOrEqual(1080);
-      expect(t.y).toBeGreaterThanOrEqual(0);
-      expect(t.y).toBeLessThanOrEqual(1080);
+      expect(layout.width).toBe(1080);
+      expect(layout.height).toBe(1350);
+      for (let i = 0; i < layout.rows.length; i++) {
+        const r = layout.rows[i]!;
+        expect(r.x).toBeGreaterThanOrEqual(layout.panel.x);
+        expect(r.x + r.w).toBeLessThanOrEqual(layout.panel.x + layout.panel.w);
+        expect(r.y + r.h).toBeLessThan(layout.creditY);
+        if (i > 0) expect(r.y).toBeGreaterThanOrEqual(layout.rows[i - 1]!.y + layout.rows[i - 1]!.h);
+      }
+      const texts = commands.filter((c): c is Extract<DrawCommand, { type: "text" }> => c.type === "text");
+      for (const t of texts) {
+        expect(t.x).toBeGreaterThanOrEqual(0);
+        expect(t.x).toBeLessThanOrEqual(1080);
+        expect(t.y).toBeGreaterThanOrEqual(0);
+        expect(t.y).toBeLessThanOrEqual(1350);
+      }
     }
   });
 });
