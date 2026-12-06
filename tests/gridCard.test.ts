@@ -397,7 +397,7 @@ describe.each(SIZES)("drawing commands, %s card", (size) => {
             expect(y).toBeGreaterThanOrEqual(0);
             expect(y).toBeLessThanOrEqual(h);
           }
-        } else if (c.type === "path" || c.type === "radialGlow") {
+        } else if (c.type === "path" || c.type === "radialGlow" || c.type === "grain") {
           if (c.type === "path") {
             expect(c.x).toBeGreaterThanOrEqual(0);
             expect(c.x).toBeLessThanOrEqual(w);

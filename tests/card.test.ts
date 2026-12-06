@@ -206,10 +206,23 @@ describe("web/viewModel/card: standings card layout", () => {
     test("nothing on the card is a strike-through (the draw commands have no such command)", () => {
       for (const size of ["feed", "wide"] as const) {
         const types = new Set(buildCard(baseView, size).map((c) => c.type));
-        expect([...types].sort()).toEqual(["line", "path", "radialGlow", "rect", "text"]);
+        expect([...types].sort()).toEqual(["grain", "line", "path", "radialGlow", "rect", "text"]);
         // the only lines are the table header divider and footer hairline, neither of which crosses a row
         const lines = buildCard(baseView, size).filter((c) => c.type === "line");
         expect(lines).toHaveLength(2);
+      }
+    });
+
+    test("background micro-grain dithering (2.5%–3%) sits directly after background/glow and before cards and text", () => {
+      for (const theme of ["dark", "light"] as const) {
+        const commands = buildCard(baseView, "feed", theme);
+        const grainIndex = commands.findIndex((c) => c.type === "grain");
+        const firstTextIndex = commands.findIndex((c) => c.type === "text");
+        expect(grainIndex).toBe(theme === "dark" ? 2 : 1);
+        expect(grainIndex).toBeLessThan(firstTextIndex);
+        const grain = commands[grainIndex] as Extract<DrawCommand, { type: "grain" }>;
+        expect(grain.intensity).toBeGreaterThanOrEqual(0.025);
+        expect(grain.intensity).toBeLessThanOrEqual(0.03);
       }
     });
   });

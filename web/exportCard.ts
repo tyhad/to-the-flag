@@ -79,6 +79,35 @@ export function renderCommands(ctx: CanvasRenderingContext2D, commands: DrawComm
       grad.addColorStop(1, resolveToken(cmd.outerColor));
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    } else if (cmd.type === "grain") {
+      // Deterministic per-pixel triangular-PDF monochrome dithering (anti-banding, zero tiling).
+      const w = ctx.canvas.width;
+      const h = ctx.canvas.height;
+      const frame = ctx.getImageData(0, 0, w, h);
+      const data = frame.data;
+      const amp = 255 * cmd.intensity;
+      let state = (cmd.seed | 0) || 0x9e3779b9;
+      for (let i = 0; i < data.length; i += 4) {
+        // Two fast xorshift32 steps per pixel -> triangular noise in (-1, 1) centered at 0.
+        state ^= state << 13;
+        state ^= state >>> 17;
+        state ^= state << 5;
+        const u1 = (state >>> 0) / 4294967296;
+        state ^= state << 13;
+        state ^= state >>> 17;
+        state ^= state << 5;
+        const u2 = (state >>> 0) / 4294967296;
+        const delta = Math.round((u1 - u2) * amp);
+        if (delta !== 0) {
+          const r = data[i]! + delta;
+          const g = data[i + 1]! + delta;
+          const b = data[i + 2]! + delta;
+          data[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+          data[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+          data[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+        }
+      }
+      ctx.putImageData(frame, 0, 0);
     } else if (cmd.type === "path") {
       ctx.save();
       ctx.translate(cmd.x, cmd.y);

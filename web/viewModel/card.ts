@@ -165,7 +165,7 @@ const CHICANE_RIGHT_PATH =
 export const TYHAD_BRAND_TEXT = "TYHAD";
 export const TYHAD_HANDLE = "@tyhad_";
 
-/** Full-bleed canvas background + subtle top-right sage atmosphere on dark social cards. */
+/** Full-bleed canvas background + subtle top-right sage atmosphere + deterministic 2.5%–3% micro-grain dithering. */
 export function buildCanvasBgCommands(width: number, height: number, theme: ExportTheme = "dark"): DrawCommand[] {
   const p = exportPalette(theme);
   const commands: DrawCommand[] = [{ type: "rect", x: 0, y: 0, width, height, fill: p.bgBase }];
@@ -179,6 +179,12 @@ export function buildCanvasBgCommands(width: number, height: number, theme: Expo
       outerColor: "var(--ty-transparent)",
     });
   }
+  // Applied right after background & glow (before cards and text) to eliminate gradient banding without softening type.
+  commands.push({
+    type: "grain",
+    intensity: theme === "light" ? 0.025 : 0.028,
+    seed: width * 31 + height * 17 + (theme === "light" ? 1 : 0),
+  });
   return commands;
 }
 
@@ -420,6 +426,13 @@ export type DrawCommand =
       r: number;
       innerColor: string;
       outerColor: string;
+    }
+  | {
+      type: "grain";
+      /** Peak monochrome dithering intensity as a fraction of 255 (e.g. 0.025–0.03). */
+      intensity: number;
+      /** Deterministic PRNG seed so identical exports produce identical pixels. */
+      seed: number;
     }
   | {
       type: "text";
