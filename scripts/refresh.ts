@@ -33,6 +33,19 @@ export function buildRefreshCommand(options: RefreshCommandOptions): SpawnComman
   };
 }
 
+export function buildSessionsRefreshCommand(options: RefreshCommandOptions): SpawnCommand {
+  const platform = options.platform ?? process.platform;
+  const defaultPy = platform === "win32" ? "py" : "python3";
+  const cmd = options.py || defaultPy;
+  const f1gstatsDir = options.f1gstatsDir || "../F1GStats";
+
+  return {
+    cmd,
+    args: ["fetch_sessions.py", "--season", String(options.season), "--output", options.outputDb],
+    cwd: f1gstatsDir,
+  };
+}
+
 export function resolveSeason(options: {
   seasonArg?: number | string | null;
   dbPath?: string;
@@ -146,6 +159,13 @@ export interface RunRefreshOptions {
   log?: (message: string) => void;
 }
 
+function combineExitCodes(codes: number[]): number {
+  if (codes.length === 0) return 0;
+  if (codes.some((c) => c !== 0 && c !== 2)) return 1;
+  if (codes.some((c) => c === 2)) return 2;
+  return 0;
+}
+
 export function runRefresh(options: RunRefreshOptions = {}): number {
   const env = options.env ?? process.env;
   const argv = options.argv ?? process.argv.slice(2);
@@ -156,6 +176,7 @@ export function runRefresh(options: RunRefreshOptions = {}): number {
 
   const f1gstatsDir = env.F1GSTATS_DIR || "../F1GStats";
   const outputDb = env.F1GSTATS_DB || config.f1gstatsDb;
+  const sessionsDb = env.F1GSTATS_SESSIONS_DB || config.f1gstatsSessionsDb;
   const py = env.F1GSTATS_PY;
 
   if (!dirExists(f1gstatsDir)) {
@@ -172,19 +193,39 @@ export function runRefresh(options: RunRefreshOptions = {}): number {
     readMetaSeason: readMeta,
   });
 
-  const cmd = buildRefreshCommand({
-    py,
-    f1gstatsDir,
-    season,
-    outputDb,
-  });
+  const standingsOnly = argv.includes("--standings-only");
+  const sessionsOnly = argv.includes("--sessions-only");
+  const codes: number[] = [];
 
-  log(`Refreshing season ${season} via ${f1gstatsDir}...`);
-  const result = spawnRunner(cmd.cmd, cmd.args, cmd.cwd);
-  const outcome = interpretExitCode(result.exitCode, result.stdout, result.stderr);
+  if (!sessionsOnly) {
+    const cmd = buildRefreshCommand({
+      py,
+      f1gstatsDir,
+      season,
+      outputDb,
+    });
+    log(`Refreshing season ${season} via ${f1gstatsDir}...`);
+    const result = spawnRunner(cmd.cmd, cmd.args, cmd.cwd);
+    const outcome = interpretExitCode(result.exitCode, result.stdout, result.stderr);
+    log(outcome.message);
+    codes.push(outcome.exitCode);
+  }
 
-  log(outcome.message);
-  return outcome.exitCode;
+  if (!standingsOnly) {
+    const sessionsCmd = buildSessionsRefreshCommand({
+      py,
+      f1gstatsDir,
+      season,
+      outputDb: sessionsDb,
+    });
+    log(`Refreshing session data for season ${season} via ${f1gstatsDir}...`);
+    const sResult = spawnRunner(sessionsCmd.cmd, sessionsCmd.args, sessionsCmd.cwd);
+    const sOutcome = interpretExitCode(sResult.exitCode, sResult.stdout, sResult.stderr);
+    log(sOutcome.message.replace(/^Refresh /, "Sessions refresh ").replace(/^Data check failed\./, "Sessions data check failed."));
+    codes.push(sOutcome.exitCode);
+  }
+
+  return combineExitCodes(codes);
 }
 
 if (import.meta.main) {

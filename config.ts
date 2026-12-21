@@ -7,6 +7,8 @@ import { splitAllowedHosts } from "./api/hosts";
 export interface Config {
   /** Path to the read-only F1GStats database. */
   f1gstatsDb: string;
+  /** Path to the optional read-only F1GStats sessions database. */
+  f1gstatsSessionsDb: string;
   /** Path to the read-write scenario storage database. */
   ttfDb: string;
   port: number;
@@ -22,6 +24,7 @@ export interface Config {
 
 export const DEFAULTS = {
   f1gstatsDb: "../F1GStats/f1gstats.sqlite",
+  f1gstatsSessionsDb: "../F1GStats/f1gstats-sessions.sqlite",
   ttfDb: "./to-the-flag.sqlite",
   port: 3100,
   host: "127.0.0.1",
@@ -45,6 +48,7 @@ function nonEmpty(raw: string | undefined, fallback: string): string {
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   return {
     f1gstatsDb: nonEmpty(env.F1GSTATS_DB, DEFAULTS.f1gstatsDb),
+    f1gstatsSessionsDb: nonEmpty(env.F1GSTATS_SESSIONS_DB, DEFAULTS.f1gstatsSessionsDb),
     ttfDb: nonEmpty(env.TTF_DB, DEFAULTS.ttfDb),
     port: parsePort(env.PORT),
     host: nonEmpty(env.HOST, DEFAULTS.host),

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   buildRefreshCommand,
+  buildSessionsRefreshCommand,
   resolveSeason,
   interpretExitCode,
   runRefresh,
@@ -167,6 +168,72 @@ describe("scripts/refresh", () => {
 
       expect(code).toBe(2);
       expect(logs.join(" ")).toMatch(/data check failed/i);
+    });
+
+    test("runs both standings and sessions refresh independently", () => {
+      const calls: { cmd: string; args: string[] }[] = [];
+      const logs: string[] = [];
+      const code = runRefresh({
+        env: {
+          F1GSTATS_DIR: "../F1GStats",
+          F1GSTATS_DB: "./f1gstats.sqlite",
+          F1GSTATS_SESSIONS_DB: "./f1gstats-sessions.sqlite",
+        },
+        argv: ["--season", "2027"],
+        dirExists: () => true,
+        spawnRunner: (cmd, args) => {
+          calls.push({ cmd, args });
+          // Standings fails with code 2, sessions still runs and succeeds
+          return { exitCode: args[0] === "fetch_f1_data.py" ? 2 : 0, stdout: "", stderr: "" };
+        },
+        log: (msg) => logs.push(msg),
+      });
+
+      expect(calls.length).toBe(2);
+      expect(calls[0]!.args[0]).toBe("fetch_f1_data.py");
+      expect(calls[1]!.args[0]).toBe("fetch_sessions.py");
+      expect(calls[1]!.args).toContain("./f1gstats-sessions.sqlite");
+      expect(code).toBe(2);
+      expect(logs.join(" ")).toMatch(/sessions refresh ok/i);
+    });
+
+    test("supports --standings-only and --sessions-only flags", () => {
+      const seen1: string[] = [];
+      runRefresh({
+        env: { F1GSTATS_DIR: "../F1GStats" },
+        argv: ["--season", "2026", "--standings-only"],
+        dirExists: () => true,
+        spawnRunner: (_cmd, args) => {
+          seen1.push(args[0]!);
+          return { exitCode: 0 };
+        },
+        log: () => {},
+      });
+      expect(seen1).toEqual(["fetch_f1_data.py"]);
+
+      const seen2: string[] = [];
+      runRefresh({
+        env: { F1GSTATS_DIR: "../F1GStats" },
+        argv: ["--season", "2026", "--sessions-only"],
+        dirExists: () => true,
+        spawnRunner: (_cmd, args) => {
+          seen2.push(args[0]!);
+          return { exitCode: 0 };
+        },
+        log: () => {},
+      });
+      expect(seen2).toEqual(["fetch_sessions.py"]);
+    });
+
+    test("buildSessionsRefreshCommand builds fetch_sessions.py command", () => {
+      const cmd = buildSessionsRefreshCommand({
+        platform: "win32",
+        season: 2027,
+        outputDb: "./f1gstats-sessions.sqlite",
+        f1gstatsDir: "../F1GStats",
+      });
+      expect(cmd.cmd).toBe("py");
+      expect(cmd.args).toEqual(["fetch_sessions.py", "--season", "2027", "--output", "./f1gstats-sessions.sqlite"]);
     });
   });
 });
