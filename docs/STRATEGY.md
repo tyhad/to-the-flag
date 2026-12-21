@@ -147,7 +147,35 @@ Temuan jujur:
 
 ---
 
-## 8. Cara menjalankan ulang backtest
+## 8. Anomali diketahui (prioritas investigasi berikutnya)
+
+Pada data 2026 (`f1gstats-sessions.sqlite`), ditemukan anomali urutan pace antar compound:
+
+- **`HARD.basePaceSec < SOFT.basePaceSec`** pada **11 / 20** round yang memiliki kedua compound.
+- **`HARD.basePaceSec < MEDIUM.basePaceSec`** pada **11 / 20** round yang memiliki kedua compound.
+- **Contoh konkret (`R23 Abu Dhabi FP2`):**
+  - `SOFT` (13 stint): base `1:30.513`, slope `+0.104 s/lap`
+  - `MEDIUM` (5 stint): base `1:30.653`, slope `+0.163 s/lap`
+  - `HARD` (4 stint): base `1:29.713`, slope `+0.075 s/lap`
+  - Penyebab langsung terlihat di stint `HARD` tersebut: `GAS` 5-lap `mean 87.61s / base 87.76s (slope -0.038, r2 0.38)` bercampur dengan `GAS` 11-lap `mean 91.37s / base 90.12s (slope +0.251, r2 0.89)` serta `HUL` 5-lap `base 94.39s (slope -0.546, r2 0.03)`.
+
+### 4 akar masalah yang terverifikasi
+
+1. **Stint pendek low-fuel tercampur dengan race sim high-fuel:** `minStintLaps = 5` masih meloloskan stint 5-lap bahan bakar ringan (mis. `GAS HARD 87.76s`) berdampingan dengan stint race sim 11-lap (`90.12s`).
+2. **Bias seleksi tim/driver:** membandingkan median waktu absolut lintas seluruh grid mencampur mobil papan atas dan papan bawah saat tim yang berbeda menguji compound yang berbeda.
+3. **Threshold outlier terlalu longgar (`107%`) & intercept OLS terdistorsi:** lap cool-down/push di dalam `107%` menghasilkan stint ber-R² sangat rendah (mis. `r2 = 0.03, slope = -0.546 s/lap`) yang merusak slope sekaligus `basePaceSec` hasil ekstrapolasi intercept.
+4. **Penggabungan lintas sesi (`FP1 + FP2 + FP3`) tanpa offset evolusi trek:** sesi FP1 yang masih *green track* lazimnya 1–2 detik lebih lambat dibanding FP2/FP3.
+
+### Usulan perbaikan untuk iterasi berikutnya
+
+1. **Perketat kelayakan long-run & filter outlier:** naikkan syarat minimum (mis. `>= 7–8` lap bersih), tambahkan filter pita pace terhadap waktu tercepat sesi (mis. `+3.5%` s/d `+8%` untuk memisahkan race sim dari run low-fuel), dan perketat outlier dalam stint ke `1.02–1.03` atau MAD/IQR (buang pasangan lap cool-down).
+2. **Gunakan offset compound relatif dalam driver/tim yang sama:** hitung delta antar compound dari driver/tim yang sama pada sesi yang sama (atau kurangi baseline kecepatan tim) alih-alih median absolut lintas grid.
+3. **Normalisasi evolusi trek & regresi robust:** beri offset per sesi sebelum menggabungkan FP1/FP2/FP3 (atau prioritaskan FP2 untuk akhir pekan standar dan FP1 untuk sprint), serta gunakan median/Theil-Sen/Huber alih-alih intercept OLS mentah untuk `basePaceSec`.
+4. **Validasi ulang** setiap perubahan dengan `bun run scripts/strategyBacktest.ts` (target: urutan `SOFT < MEDIUM < HARD` masuk akal dan akurasi jumlah stop 2026 meningkat).
+
+---
+
+## 9. Cara menjalankan ulang backtest
 
 ```powershell
 bun run scripts/strategyBacktest.ts
