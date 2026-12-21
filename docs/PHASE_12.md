@@ -28,14 +28,14 @@ Memindahkan fitur analisis strategi pre-race dari dashboard Streamlit `FastF1` k
 - **T3 (UI & Chart SVG):**
   - Token compound di `DESIGN.md` dan `web/styles/theme.css`: `--color-tyre-soft`, `--color-tyre-medium`, `--color-tyre-hard`, `--color-tyre-inter`, `--color-tyre-wet`.
   - Helper `teamColorByName` di `web/theme/teams.ts` (tanpa mengubah kunci `TEAM_COLORS`).
-  - Geometri & skala chart murni di `web/viewModel/chart.ts` (termasuk pita vertikal SC/VSC/RED, domain eksplisit, dan garis putus-putus untuk rekan setim); formatter & pemilihan default di `web/viewModel/weekend.ts`.
-  - Komponen SVG tipis di `web/components/charts/`: `LineChart`, `ScatterChart`, `StintBar`, `BarH`.
+  - Geometri & skala chart murni di `web/viewModel/chart.ts` (termasuk pita vertikal SC/VSC/RED, domain eksplisit, garis putus-putus untuk rekan setim, serta `findLineHoverSnapshot` untuk hover crosshair + tooltip lap terdekat); formatter & pemilihan default di `web/viewModel/weekend.ts`.
+  - Komponen SVG tipis di `web/components/charts/`: `LineChart` (dilengkapi crosshair vertikal & floating tooltip per lap otomatis), `ScatterChart`, `StintBar`, `BarH`.
   - Switcher level atas `Title fight | Weekend` di `Header.tsx` / `AppShell.tsx` (disinkronkan dengan `?mode=weekend`).
   - Panel di `web/components/weekend/`: `WeekendShell` (tab `Practice | Qualifying | Strategy | Race`), `SessionPicker`, `PracticePanel`, `QualifyingPanel`, `StrategyPanel`, `RacePanel`, plus hook `web/useWeekend.ts`.
 
 - **Blok 1 (Race Analysis & Post-Race Strategy):**
   - Khusus pasca-sesi menggunakan data **OpenF1 free tier** (tanpa login F1TV dan tanpa live polling). Saat sesi `Race`/`Sprint` belum ada (sebelum balapan atau sedang live), `RacePanel` menampilkan pesan untuk menjalankan `bun run refresh` setelah sesi selesai; bila `isFinal === false`, tampil badge `Preliminary`.
-  - Hasil & klasifikasi (`gridPosition`, `gridDelta`, status `FIN`/`DNF`/`DNS`/`DSQ`), posisi & gap/interval ke leader per lap (rekonstruksi `dateStart` tahan Lap 1 kosong + fallback kumulatif `lapDuration`), pita SC/VSC/RED, fastest lap, serta bar stint & pit stop aktual dengan tombol loncat cepat *"Compare with pre-race estimate →"* ke tab `Strategy`.
+  - Hasil & klasifikasi (`gridPosition`, `gridDelta`, status `FIN`/`DNF`/`DNS`/`DSQ`), posisi & gap/interval ke leader per lap (rekonstruksi `dateStart` tahan Lap 1 kosong + fallback kumulatif `lapDuration`), pita SC/VSC/RED, hover tooltip per lap (posisi/lap time/gap, compound, penanda pit, interval, dan badge netralisasi), fastest lap, serta bar stint & pit stop aktual dengan tombol loncat cepat *"Compare with pre-race estimate →"* ke tab `Strategy`.
   - Tab `Race` di workspace `Title fight` tidak berubah.
 
 ## Belum termasuk (fase lanjutan)
