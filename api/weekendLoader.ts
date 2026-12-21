@@ -5,6 +5,7 @@
 import { statSync } from "node:fs";
 import {
   findReferenceRaceSession,
+  findRoundQualifyingSession,
   hasSessionsDb,
   loadRoundPracticeBundles,
   loadSessionBundle,
@@ -67,5 +68,13 @@ export class WeekendLoader {
     targetSeason: number,
   ): { session: SessionMeta; isSameSeasonFallback: boolean } | null {
     return findReferenceRaceSession(this.dbPath, circuitId, targetSeason);
+  }
+
+  findRoundQualifying(
+    season: number,
+    round: number,
+    raceSessionType: string,
+  ): SessionMeta | null {
+    return findRoundQualifyingSession(this.dbPath, season, round, raceSessionType);
   }
 }

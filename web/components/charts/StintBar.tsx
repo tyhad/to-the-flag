@@ -37,7 +37,7 @@ export function StintBar({ stints, pitWindows, totalLaps, label }: StintBarProps
             fill={seg.color}
             fillOpacity={0.85}
           >
-            <title>{`${seg.compound} (${seg.laps} laps)`}</title>
+            <title>{seg.detail ?? `${seg.compound} (${seg.laps} laps)`}</title>
           </rect>
           {seg.width >= 42 ? (
             <text

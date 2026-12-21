@@ -6,11 +6,18 @@ import type { DegradationAnalysis } from "../../engine/degradation";
 import type { LongRunAnalysis } from "../../engine/longRun";
 import type { PitLossEstimate } from "../../engine/pitLoss";
 import type { QualifyingAnalysis } from "../../engine/qualifying";
+import type {
+  RaceAnalysis,
+  RaceDriverSummary,
+  RaceNeutralizationSpan,
+  RaceNeutralizationType,
+} from "../../engine/raceAnalysis";
 import type { StrategyResult } from "../../engine/strategy";
 import type { SessionMeta } from "../../engine/weekendTypes";
+import type { ChartBandInput } from "./chart";
 
 export type AppMode = "title" | "weekend";
-export type WeekendTab = "practice" | "qualifying" | "strategy";
+export type WeekendTab = "practice" | "qualifying" | "strategy" | "race";
 
 export interface WeekendRoundSummary {
   season: number;
@@ -63,6 +70,8 @@ export interface StrategyResponse {
 }
 
 export type QualifyingResponse = QualifyingAnalysis;
+export type RaceResponse = RaceAnalysis;
+export type RaceDriverPreset = "top5" | "top10" | "podium" | "all";
 
 export function compoundColorVar(compound: string | null | undefined): string {
   switch ((compound ?? "").trim().toUpperCase()) {
@@ -157,6 +166,111 @@ export function pickDefaultPracticeSession(round: WeekendRoundSummary | null): S
 export function pickQualifyingSession(round: WeekendRoundSummary | null): SessionMeta | null {
   if (!round) return null;
   return round.sessions.find((s) => s.sessionType === "Qualifying") ?? null;
+}
+
+export function getRaceSessions(round: WeekendRoundSummary | null): SessionMeta[] {
+  if (!round) return [];
+  const sessions = round.sessions.filter(
+    (s) => s.sessionType === "Race" || s.sessionType === "Sprint",
+  );
+  return [...sessions].sort((a, b) => {
+    if (a.sessionType === b.sessionType) return 0;
+    return a.sessionType === "Race" ? -1 : 1;
+  });
+}
+
+export function pickDefaultRaceSession(round: WeekendRoundSummary | null): SessionMeta | null {
+  const races = getRaceSessions(round);
+  if (races.length === 0) return null;
+  return races.find((s) => s.sessionType === "Race") ?? races[0] ?? null;
+}
+
+export function formatRaceDuration(sec: number | null | undefined): string {
+  if (sec === null || sec === undefined || !Number.isFinite(sec) || sec <= 0) return "—";
+  const hours = Math.floor(sec / 3600);
+  const mins = Math.floor((sec - hours * 3600) / 60);
+  const rem = sec - hours * 3600 - mins * 60;
+  const remStr = rem.toFixed(3).padStart(6, "0");
+  if (hours > 0) {
+    return `${hours}:${String(mins).padStart(2, "0")}:${remStr}`;
+  }
+  return `${mins}:${remStr}`;
+}
+
+export function formatRaceGap(
+  driver: Pick<RaceDriverSummary, "position" | "status" | "gapToLeader" | "durationSec" | "lapsCompleted">,
+  totalLaps: number,
+): string {
+  if (driver.status === "DNF" || driver.status === "DNS" || driver.status === "DSQ") {
+    return driver.status;
+  }
+  if (driver.position === 1) {
+    return formatRaceDuration(driver.durationSec);
+  }
+  if (driver.gapToLeader) {
+    const trimmed = driver.gapToLeader.trim();
+    if (/^[+-]/.test(trimmed) || /lap/i.test(trimmed)) return trimmed;
+    const asNum = Number(trimmed);
+    if (Number.isFinite(asNum)) return `+${asNum.toFixed(3)}s`;
+    return trimmed;
+  }
+  if (totalLaps > 0 && driver.lapsCompleted > 0 && driver.lapsCompleted < totalLaps) {
+    const diff = totalLaps - driver.lapsCompleted;
+    return `+${diff} ${diff === 1 ? "lap" : "laps"}`;
+  }
+  return "—";
+}
+
+export function neutralizationColorVar(type: RaceNeutralizationType): string {
+  switch (type) {
+    case "RED":
+      return "var(--color-red)";
+    case "SC":
+      return "var(--color-yellow)";
+    case "VSC":
+      return "var(--color-orange)";
+  }
+}
+
+export function buildNeutralizationBands(
+  spans: readonly RaceNeutralizationSpan[],
+): ChartBandInput[] {
+  return spans.map((s, idx) => ({
+    id: `${s.type}-${s.startLap}-${s.endLap}-${idx}`,
+    xStart: Math.max(0, s.startLap - 0.4),
+    xEnd: s.endLap + 0.4,
+    label: s.type,
+    color: neutralizationColorVar(s.type),
+  }));
+}
+
+export function pickDefaultRaceDrivers(
+  drivers: readonly RaceDriverSummary[],
+  preset: RaceDriverPreset,
+): number[] {
+  if (preset === "all") return drivers.map((d) => d.driverNumber);
+  const limit = preset === "podium" ? 3 : preset === "top5" ? 5 : 10;
+  return drivers.slice(0, limit).map((d) => d.driverNumber);
+}
+
+/**
+ * Marks the 2nd+ driver from the same team so line charts can draw them dashed
+ * while keeping the contrast-safe team color from teamColorByName().
+ */
+export function assignTeammateDash(
+  drivers: readonly { driverNumber: number; teamName: string }[],
+): Set<number> {
+  const seenTeams = new Set<string>();
+  const dashed = new Set<number>();
+  for (const d of drivers) {
+    const key = d.teamName.trim().toLowerCase();
+    if (seenTeams.has(key)) {
+      dashed.add(d.driverNumber);
+    } else {
+      seenTeams.add(key);
+    }
+  }
+  return dashed;
 }
 
 export function sessionBadgeLabel(sessionType: string): string {

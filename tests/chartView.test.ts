@@ -84,6 +84,42 @@ describe("web/viewModel/chart", () => {
     expect(geo.windows[0]!.width).toBeCloseTo(60);
   });
 
+  test("buildLineSeriesGeometry supports bands, explicit domains, dashed series, and invertY", () => {
+    const geo = buildLineSeriesGeometry(
+      [
+        {
+          id: "ver",
+          label: "VER",
+          color: "var(--color-accent)",
+          dashed: true,
+          points: [
+            { x: 0, y: 1, title: "Grid P1" },
+            { x: 10, y: 5, title: "L10 P5" },
+          ],
+        },
+      ],
+      { width: 400, height: 200, invertY: true, xDomain: [0, 10], yDomain: [1, 10] },
+      [{ id: "sc-1", xStart: 3, xEnd: 6, label: "SC", color: "var(--color-yellow)" }],
+    );
+    expect(geo.series[0]!.dashed).toBe(true);
+    expect(geo.series[0]!.circles[0]!.title).toBe("Grid P1");
+    // Inverted Y: P1 sits near top (smaller svg y) than P5.
+    expect(geo.series[0]!.circles[0]!.cy).toBeLessThan(geo.series[0]!.circles[1]!.cy);
+    expect(geo.bands.length).toBe(1);
+    expect(geo.bands[0]!.label).toBe("SC");
+    expect(geo.bands[0]!.width).toBeGreaterThan(0);
+  });
+
+  test("buildStintBarGeometry passes optional detail tooltip through", () => {
+    const geo = buildStintBarGeometry(
+      [{ compound: "SOFT", laps: 14, color: "var(--color-tyre-soft)", detail: "SOFT · L1–L14" }],
+      [],
+      50,
+      500,
+    );
+    expect(geo.segments[0]!.detail).toBe("SOFT · L1–L14");
+  });
+
   test("buildHorizontalBarGeometry computes percentages cleanly", () => {
     const geo = buildHorizontalBarGeometry([
       { id: "a", label: "A", value: 0.5, displayValue: "+0.500s", color: "var(--color-accent)" },

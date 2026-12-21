@@ -15,6 +15,18 @@ export interface ChartBounds {
   height: number;
   padding?: ChartPadding;
   invertY?: boolean;
+  xDomain?: [number, number];
+  yDomain?: [number, number];
+  xTickCount?: number;
+  yTickCount?: number;
+}
+
+export interface ChartBandInput {
+  id: string;
+  xStart: number;
+  xEnd: number;
+  label: string;
+  color: string;
 }
 
 export interface PlotRect {
@@ -92,57 +104,87 @@ export interface LineSeriesInput {
   id: string;
   label: string;
   color: string;
-  points: readonly { x: number; y: number }[];
+  dashed?: boolean;
+  points: readonly { x: number; y: number; title?: string }[];
 }
 
 export interface LineSeriesGeometry {
   plot: PlotRect;
   xTicks: AxisTick[];
   yTicks: AxisTick[];
+  bands: {
+    id: string;
+    x: number;
+    width: number;
+    label: string;
+    color: string;
+  }[];
   series: {
     id: string;
     label: string;
     color: string;
+    dashed: boolean;
     polylinePoints: string;
-    circles: { cx: number; cy: number; x: number; y: number }[];
+    circles: { cx: number; cy: number; x: number; y: number; title?: string }[];
   }[];
 }
 
 export function buildLineSeriesGeometry(
   series: readonly LineSeriesInput[],
   opts: ChartBounds,
+  bands: readonly ChartBandInput[] = [],
 ): LineSeriesGeometry {
   const plot = makePlot(opts);
   const allXs = series.flatMap((s) => s.points.map((p) => p.x));
   const allYs = series.flatMap((s) => s.points.map((p) => p.y));
 
-  const xMin = allXs.length > 0 ? Math.min(...allXs) : 0;
-  const xMax = allXs.length > 0 ? Math.max(...allXs) : 1;
-  const [yMin, yMax] = expandDomain(allYs, 0.1);
+  const xMin = opts.xDomain ? opts.xDomain[0] : allXs.length > 0 ? Math.min(...allXs) : 0;
+  const xMax = opts.xDomain ? opts.xDomain[1] : allXs.length > 0 ? Math.max(...allXs) : 1;
+  const [yMin, yMax] = opts.yDomain ? opts.yDomain : expandDomain(allYs, 0.1);
 
   const xScale = linearScale([xMin, xMax], [plot.x, plot.x + plot.width]);
   const yScale = opts.invertY
     ? linearScale([yMin, yMax], [plot.y, plot.y + plot.height])
     : linearScale([yMin, yMax], [plot.y + plot.height, plot.y]);
 
-  const xTicks = niceTicks(xMin, xMax, 5).map((value) => ({ value, pos: xScale(value) }));
-  const yTicks = niceTicks(yMin, yMax, 4).map((value) => ({ value, pos: yScale(value) }));
+  const xTicks = niceTicks(xMin, xMax, opts.xTickCount ?? 5).map((value) => ({ value, pos: xScale(value) }));
+  const yTicks = niceTicks(yMin, yMax, opts.yTickCount ?? 4).map((value) => ({ value, pos: yScale(value) }));
+
+  const mappedBands = bands
+    .map((b) => {
+      const clampedStart = Math.max(xMin, b.xStart);
+      const clampedEnd = Math.min(xMax, b.xEnd);
+      if (clampedEnd <= clampedStart) return null;
+      const x = xScale(clampedStart);
+      const width = Math.max(2, xScale(clampedEnd) - x);
+      return {
+        id: b.id,
+        x,
+        width,
+        label: b.label,
+        color: b.color,
+      };
+    })
+    .filter((b): b is NonNullable<typeof b> => b !== null);
 
   return {
     plot,
     xTicks,
     yTicks,
+    bands: mappedBands,
     series: series.map((s) => {
       const circles = s.points.map((p) => ({
         cx: xScale(p.x),
         cy: yScale(p.y),
         x: p.x,
         y: p.y,
+        title: p.title,
       }));
       return {
         id: s.id,
         label: s.label,
         color: s.color,
+        dashed: s.dashed === true,
         polylinePoints: circles.map((c) => `${c.cx.toFixed(1)},${c.cy.toFixed(1)}`).join(" "),
         circles,
       };
@@ -223,6 +265,7 @@ export interface StintBarSegmentInput {
   compound: string;
   laps: number;
   color: string;
+  detail?: string;
 }
 
 export interface StintBarWindowInput {
@@ -233,7 +276,7 @@ export interface StintBarWindowInput {
 }
 
 export interface StintBarGeometry {
-  segments: { compound: string; laps: number; x: number; width: number; color: string }[];
+  segments: { compound: string; laps: number; x: number; width: number; color: string; detail?: string }[];
   windows: {
     stopIndex: number;
     x: number;
@@ -266,6 +309,7 @@ export function buildStintBarGeometry(
       x,
       width: w,
       color: s.color,
+      detail: s.detail,
     };
   });
 
