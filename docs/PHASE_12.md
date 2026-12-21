@@ -1,0 +1,40 @@
+# Phase 12: Weekend Pre-Race Analysis Workspace
+
+Branch: `docs/merge-fastf1-roadmap` (bagian dari konsolidasi [MERGE_FASTF1.md](MERGE_FASTF1.md)).
+
+## Tujuan
+
+Memindahkan fitur analisis strategi pre-race dari dashboard Streamlit `FastF1` ke dalam `to-the-flag` dengan satu design system (`DESIGN.md`), tanpa library chart eksternal, dan bersumber dari file SQLite terpisah `f1gstats-sessions.sqlite` (read-only).
+
+## Arsitektur
+
+- **T1 (Data & API):**
+  - `config.ts`: `f1gstatsSessionsDb` (`F1GSTATS_SESSIONS_DB`, default `../F1GStats/f1gstats-sessions.sqlite`). Opsional: bila file belum ada, aplikasi tetap berjalan dan workspace Weekend menampilkan empty state.
+  - `data/loadSessions.ts`: loader read-only (`schema_version >= 1`) + `findReferenceRaceSession` (prioritas musim sebelumnya, fallback musim yang sama untuk pengujian 2026).
+  - `api/weekendLoader.ts`: memo in-memory per `mtimeMs:size + key + fetchedAt`.
+  - `api/routes/weekend.ts`:
+    - `GET /api/weekend` (opsional `?season=N`)
+    - `GET /api/weekend/:sessionKey/practice`
+    - `GET /api/weekend/:sessionKey/qualifying`
+    - `GET /api/weekend/round/:round/strategy` (opsional `?season=N`)
+  - `scripts/refresh.ts`: menjalankan `fetch_f1_data.py` dan `fetch_sessions.py` secara independen (mendukung `--standings-only` dan `--sessions-only`).
+
+- **T2 (Engine TS murni):**
+  - `engine/weekendTypes.ts`, `engine/laps.ts`, `engine/longRun.ts`, `engine/degradation.ts`, `engine/qualifying.ts`, `engine/pitLoss.ts`, `engine/strategy.ts`.
+  - Model card dan hasil kalibrasi/backtest 2026: [STRATEGY.md](STRATEGY.md).
+  - Model odds kejuaraan tidak disentuh.
+
+- **T3 (UI & Chart SVG):**
+  - Token compound di `DESIGN.md` dan `web/styles/theme.css`: `--color-tyre-soft`, `--color-tyre-medium`, `--color-tyre-hard`, `--color-tyre-inter`, `--color-tyre-wet`.
+  - Helper `teamColorByName` di `web/theme/teams.ts` (tanpa mengubah kunci `TEAM_COLORS`).
+  - Geometri & skala chart murni di `web/viewModel/chart.ts`; formatter & pemilihan default di `web/viewModel/weekend.ts`.
+  - Komponen SVG tipis di `web/components/charts/`: `LineChart`, `ScatterChart`, `StintBar`, `BarH`.
+  - Switcher level atas `Title fight | Weekend` di `Header.tsx` / `AppShell.tsx` (disinkronkan dengan `?mode=weekend`).
+  - Panel di `web/components/weekend/`: `WeekendShell`, `SessionPicker`, `PracticePanel`, `QualifyingPanel`, `StrategyPanel`, plus hook `web/useWeekend.ts`.
+
+## Belum termasuk (fase lanjutan)
+
+- Race analysis (summary, position chart, lap time, interval/gap, fastest lap per lap).
+- Strategy pasca-race (stint dan pit stop aktual).
+- Season Head-to-Head, weather cards, standings trend.
+- Arsip zip kode `FastF1` (tanpa cache/venv) dan penghapusan folder.

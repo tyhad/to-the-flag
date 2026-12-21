@@ -281,3 +281,228 @@ export function buildDb(mutate?: (seed: Seed) => void, targetPath?: string): str
   db.close();
   return path;
 }
+
+export interface SessionsDbSeed {
+  schemaVersion?: number | null;
+  lastFetchedAt?: string;
+  sessions?: {
+    sessionKey: number;
+    season: number;
+    round: number;
+    raceName: string;
+    circuitId?: string | null;
+    circuitName?: string | null;
+    meetingKey?: number;
+    sessionType: string;
+    sessionName?: string;
+    dateStart: string;
+    dateEnd?: string | null;
+    isFinal?: boolean;
+    fetchedAt?: string;
+  }[];
+  drivers?: {
+    sessionKey: number;
+    season: number;
+    driverNumber: number;
+    driverAbbr: string;
+    fullName?: string | null;
+    teamName?: string | null;
+    teamColour?: string | null;
+  }[];
+  laps?: {
+    sessionKey: number;
+    season: number;
+    driverNumber: number;
+    lapNumber: number;
+    dateStart?: string | null;
+    lapDuration: number | null;
+    s1?: number | null;
+    s2?: number | null;
+    s3?: number | null;
+    isPitOutLap?: boolean;
+  }[];
+  stints?: {
+    sessionKey: number;
+    season: number;
+    driverNumber: number;
+    stintNumber: number;
+    compound: string | null;
+    lapStart: number;
+    lapEnd: number;
+    tyreAgeAtStart?: number | null;
+  }[];
+  pits?: {
+    sessionKey: number;
+    season: number;
+    driverNumber: number;
+    lapNumber: number;
+    date?: string | null;
+    laneDuration: number | null;
+    stopDuration?: number | null;
+  }[];
+  raceControl?: {
+    sessionKey: number;
+    season: number;
+    date?: string | null;
+    lapNumber?: number | null;
+    category?: string | null;
+    flag?: string | null;
+    qualifyingPhase?: number | null;
+    message?: string | null;
+  }[];
+  results?: {
+    sessionKey: number;
+    season: number;
+    driverNumber: number;
+    position?: number | null;
+    numberOfLaps?: number | null;
+    points?: number | null;
+    q1Sec?: number | null;
+    q2Sec?: number | null;
+    q3Sec?: number | null;
+    durationSec?: number | null;
+  }[];
+  startingGrid?: {
+    sessionKey: number;
+    season: number;
+    driverNumber: number;
+    position: number;
+    lapDuration?: number | null;
+  }[];
+}
+
+export function buildSessionsDb(seed: SessionsDbSeed = {}): { dbPath: string; cleanup: () => void } {
+  const dir = mkdtempSync(join(tmpdir(), "ttf-sessions-"));
+  const dbPath = join(dir, "f1gstats-sessions.sqlite");
+  const db = new Database(dbPath);
+  db.run(`
+    CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE session_index (
+      session_key INTEGER PRIMARY KEY, season INTEGER NOT NULL, round INTEGER NOT NULL,
+      race_name TEXT NOT NULL, circuit_id TEXT, circuit_name TEXT, circuit_short_name TEXT,
+      location TEXT, country_name TEXT, meeting_key INTEGER NOT NULL,
+      session_type TEXT NOT NULL, session_name TEXT NOT NULL,
+      date_start TEXT NOT NULL, date_end TEXT, is_final INTEGER NOT NULL, fetched_at TEXT NOT NULL
+    );
+    CREATE TABLE drivers (
+      session_key INTEGER NOT NULL, season INTEGER NOT NULL, driver_number INTEGER NOT NULL,
+      driver_abbr TEXT NOT NULL, full_name TEXT, team_name TEXT, team_colour TEXT, country_code TEXT,
+      PRIMARY KEY (session_key, driver_number)
+    );
+    CREATE TABLE laps (
+      session_key INTEGER NOT NULL, season INTEGER NOT NULL, driver_number INTEGER NOT NULL,
+      lap_number INTEGER NOT NULL, date_start TEXT, lap_duration REAL,
+      duration_sector_1 REAL, duration_sector_2 REAL, duration_sector_3 REAL,
+      is_pit_out_lap INTEGER NOT NULL, i1_speed REAL, i2_speed REAL, st_speed REAL,
+      PRIMARY KEY (session_key, driver_number, lap_number)
+    );
+    CREATE TABLE stints (
+      session_key INTEGER NOT NULL, season INTEGER NOT NULL, driver_number INTEGER NOT NULL,
+      stint_number INTEGER NOT NULL, compound TEXT, lap_start INTEGER NOT NULL, lap_end INTEGER NOT NULL,
+      tyre_age_at_start INTEGER, PRIMARY KEY (session_key, driver_number, stint_number)
+    );
+    CREATE TABLE pits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, session_key INTEGER NOT NULL, season INTEGER NOT NULL,
+      driver_number INTEGER NOT NULL, lap_number INTEGER NOT NULL, date TEXT,
+      lane_duration REAL, stop_duration REAL
+    );
+    CREATE TABLE weather (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, session_key INTEGER NOT NULL, season INTEGER NOT NULL,
+      date TEXT NOT NULL, air_temperature REAL, track_temperature REAL, humidity REAL,
+      pressure REAL, rainfall INTEGER, wind_direction INTEGER, wind_speed REAL
+    );
+    CREATE TABLE race_control (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, session_key INTEGER NOT NULL, season INTEGER NOT NULL,
+      date TEXT, lap_number INTEGER, driver_number INTEGER, category TEXT, flag TEXT,
+      scope TEXT, sector INTEGER, qualifying_phase INTEGER, message TEXT
+    );
+    CREATE TABLE session_results (
+      session_key INTEGER NOT NULL, season INTEGER NOT NULL, driver_number INTEGER NOT NULL,
+      position INTEGER, number_of_laps INTEGER, points REAL, dnf INTEGER NOT NULL,
+      dns INTEGER NOT NULL, dsq INTEGER NOT NULL, duration_sec REAL, gap_to_leader TEXT,
+      q1_sec REAL, q2_sec REAL, q3_sec REAL, PRIMARY KEY (session_key, driver_number)
+    );
+    CREATE TABLE starting_grid (
+      session_key INTEGER NOT NULL, season INTEGER NOT NULL, driver_number INTEGER NOT NULL,
+      position INTEGER NOT NULL, lap_duration REAL, PRIMARY KEY (session_key, driver_number)
+    );
+  `);
+
+  const sv = seed.schemaVersion === undefined ? 1 : seed.schemaVersion;
+  if (sv !== null) {
+    db.query("INSERT INTO meta (key, value) VALUES ('schema_version', ?)").run(String(sv));
+  }
+  db.query("INSERT INTO meta (key, value) VALUES ('last_fetched_at', ?)").run(
+    seed.lastFetchedAt ?? "2026-12-21T00:00:00Z",
+  );
+
+  for (const s of seed.sessions ?? []) {
+    db.query(
+      `INSERT INTO session_index (session_key, season, round, race_name, circuit_id, circuit_name, meeting_key,
+         session_type, session_name, date_start, date_end, is_final, fetched_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      s.sessionKey, s.season, s.round, s.raceName, s.circuitId ?? null, s.circuitName ?? null,
+      s.meetingKey ?? 1000, s.sessionType, s.sessionName ?? s.sessionType,
+      s.dateStart, s.dateEnd ?? null, s.isFinal === false ? 0 : 1, s.fetchedAt ?? "2026-12-21T00:00:00Z",
+    );
+  }
+  for (const d of seed.drivers ?? []) {
+    db.query(
+      `INSERT INTO drivers (session_key, season, driver_number, driver_abbr, full_name, team_name, team_colour)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(d.sessionKey, d.season, d.driverNumber, d.driverAbbr, d.fullName ?? d.driverAbbr, d.teamName ?? "Team", d.teamColour ?? null);
+  }
+  for (const l of seed.laps ?? []) {
+    db.query(
+      `INSERT INTO laps (session_key, season, driver_number, lap_number, date_start, lap_duration,
+         duration_sector_1, duration_sector_2, duration_sector_3, is_pit_out_lap)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      l.sessionKey, l.season, l.driverNumber, l.lapNumber, l.dateStart ?? null, l.lapDuration,
+      l.s1 ?? null, l.s2 ?? null, l.s3 ?? null, l.isPitOutLap ? 1 : 0,
+    );
+  }
+  for (const st of seed.stints ?? []) {
+    db.query(
+      `INSERT INTO stints (session_key, season, driver_number, stint_number, compound, lap_start, lap_end, tyre_age_at_start)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(st.sessionKey, st.season, st.driverNumber, st.stintNumber, st.compound, st.lapStart, st.lapEnd, st.tyreAgeAtStart ?? 0);
+  }
+  for (const p of seed.pits ?? []) {
+    db.query(
+      `INSERT INTO pits (session_key, season, driver_number, lap_number, date, lane_duration, stop_duration)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(p.sessionKey, p.season, p.driverNumber, p.lapNumber, p.date ?? null, p.laneDuration, p.stopDuration ?? null);
+  }
+  for (const rc of seed.raceControl ?? []) {
+    db.query(
+      `INSERT INTO race_control (session_key, season, date, lap_number, category, flag, qualifying_phase, message)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(rc.sessionKey, rc.season, rc.date ?? null, rc.lapNumber ?? null, rc.category ?? null, rc.flag ?? null, rc.qualifyingPhase ?? null, rc.message ?? null);
+  }
+  for (const r of seed.results ?? []) {
+    db.query(
+      `INSERT INTO session_results (session_key, season, driver_number, position, number_of_laps, points, dnf, dns, dsq, duration_sec, q1_sec, q2_sec, q3_sec)
+       VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?)`,
+    ).run(r.sessionKey, r.season, r.driverNumber, r.position ?? null, r.numberOfLaps ?? null, r.points ?? 0, r.durationSec ?? null, r.q1Sec ?? null, r.q2Sec ?? null, r.q3Sec ?? null);
+  }
+  for (const g of seed.startingGrid ?? []) {
+    db.query(
+      `INSERT INTO starting_grid (session_key, season, driver_number, position, lap_duration)
+       VALUES (?, ?, ?, ?, ?)`,
+    ).run(g.sessionKey, g.season, g.driverNumber, g.position, g.lapDuration ?? null);
+  }
+  db.close();
+
+  return {
+    dbPath,
+    cleanup: () => {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // Windows lock guard
+      }
+    },
+  };
+}

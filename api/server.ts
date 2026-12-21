@@ -14,6 +14,8 @@ import { createScenarioRoutes } from "./routes/scenarios";
 import { createGridRoutes } from "./routes/grid";
 import { createFeedRoutes } from "./routes/feed";
 import { createLiveRoutes } from "./routes/live";
+import { createWeekendRoutes } from "./routes/weekend";
+import { WeekendLoader } from "./weekendLoader";
 import { checkStartup, decideWrite } from "./access";
 import { buildStartupBanner } from "./banner";
 import { extractToken, resolveClientIp } from "./guard";
@@ -24,8 +26,10 @@ const DIST_DIR = join(import.meta.dir, "..", "dist");
 
 export interface ServerOptions {
   dbPath?: string;
+  sessionsDbPath?: string;
   ttfDbPath?: string;
   loader?: SeasonLoader;
+  weekendLoader?: WeekendLoader;
   scenarioDb?: ScenarioDatabase;
   /** Model parameters for GET /api/feed/odds; the defaults of `defaultOddsParams` otherwise. */
   oddsParams?: Partial<OddsParams>;
@@ -51,8 +55,10 @@ export function validateServerStartup(options: {
 
 export function createApp(options?: ServerOptions) {
   const dbPath = options?.dbPath ?? config.f1gstatsDb;
+  const sessionsDbPath = options?.sessionsDbPath ?? config.f1gstatsSessionsDb;
   const ttfDbPath = options?.ttfDbPath ?? config.ttfDb;
   const loader = options?.loader ?? new SeasonLoader(dbPath);
+  const weekendLoader = options?.weekendLoader ?? new WeekendLoader(sessionsDbPath);
   const scenarioDb = options?.scenarioDb ?? new ScenarioDatabase(ttfDbPath);
   // The season the app serves includes the manual starting grid of the next race, so the loader reads it from here.
   loader.setGridOverrides(scenarioDb);
@@ -118,6 +124,7 @@ export function createApp(options?: ServerOptions) {
   app.use(createGridRoutes(loader, scenarioDb, { token, clientIp, allowedHosts }));
   app.use(createFeedRoutes(loader, scenarioDb, options?.oddsParams));
   app.use(createLiveRoutes(loader, { token, clientIp, allowedHosts }));
+  app.use(createWeekendRoutes(weekendLoader));
 
   return app;
 }

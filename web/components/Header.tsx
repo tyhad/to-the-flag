@@ -1,7 +1,13 @@
 import type { SeasonPhase } from "../../engine";
 import { headerLabel, type HealthState } from "../viewModel/health";
 import type { LiveToggleTone } from "../viewModel/liveMode";
+import type { AppMode } from "../viewModel/weekend";
 import { PanelLeftIcon, PanelRightIcon } from "./icons";
+
+export interface AppModeControl {
+  mode: AppMode;
+  onChange: (mode: AppMode) => void;
+}
 
 export interface PanelToggle {
   open: boolean;
@@ -51,12 +57,14 @@ export function Header({
   leftToggle,
   rightToggle,
   liveToggle,
+  appMode,
 }: {
   health: HealthState;
   phase?: SeasonPhase;
   leftToggle?: PanelToggle;
   rightToggle?: PanelToggle;
   liveToggle?: LiveToggleControl;
+  appMode?: AppModeControl;
 }) {
   return (
     <header className="col-span-full flex h-14 items-center justify-between gap-3 rounded-panel bg-s1 px-4">
@@ -74,6 +82,34 @@ export function Header({
           </button>
         ) : null}
         <h1 className="type-heading text-text">To the Flag</h1>
+        {appMode ? (
+          <div
+            role="group"
+            aria-label="Workspace switcher"
+            className="inline-flex h-8 items-center rounded-control border border-line bg-s0 p-0.5"
+          >
+            {(
+              [
+                { id: "title", label: "Title fight" },
+                { id: "weekend", label: "Weekend" },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={appMode.mode === item.id}
+                onClick={() => appMode.onChange(item.id)}
+                className={`type-label h-7 rounded px-2.5 ${
+                  appMode.mode === item.id
+                    ? "bg-accent-fill text-text"
+                    : "text-text-2 hover:text-text"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
       <div className="flex items-center gap-3">
         {liveToggle ? (

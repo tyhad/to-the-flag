@@ -38,6 +38,11 @@ This tool is shown on screen-share and stream. Every decision below favors legib
 | `--color-yellow` | `#ffd23f` | At risk, hard path |
 | `--color-orange` | `#ff9f43` | Very hard path |
 | `--color-red` | `#ff6b63` | Loss, delta down |
+| `--color-tyre-soft` | `#ff6b63` | Soft tyre compound (Weekend workspace) |
+| `--color-tyre-medium` | `#ffd23f` | Medium tyre compound (Weekend workspace) |
+| `--color-tyre-hard` | `#e6eaee` | Hard tyre compound (Weekend workspace) |
+| `--color-tyre-inter` | `#3ddc84` | Intermediate tyre compound (Weekend workspace) |
+| `--color-tyre-wet` | `#38bdf8` | Wet tyre compound (Weekend workspace) |
 
 No title is **not** a color, and nothing is ever struck through. A driver or team that can no longer win the title keeps the normal row text color and gets the tag `✕ No title` (section 6). A driver who is not racing is the one row that is dimmed: `text-3` with the tag "not racing".
 
@@ -185,6 +190,11 @@ Fixed-viewport app, designed for a 1920×1080 screen-share and usable at 1280 wi
   --color-yellow: #ffd23f;
   --color-orange: #ff9f43;
   --color-red: #ff6b63;
+  --color-tyre-soft: #ff6b63;
+  --color-tyre-medium: #ffd23f;
+  --color-tyre-hard: #e6eaee;
+  --color-tyre-inter: #3ddc84;
+  --color-tyre-wet: #38bdf8;
 
   --font-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
   --font-ui: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;

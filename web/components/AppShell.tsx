@@ -19,12 +19,14 @@ import { dataNotice, type DataNotice } from "../viewModel/dataNotice";
 import { DataNoticeBanner } from "./DataNoticeBanner";
 import { NewDataNotice } from "./NewDataNotice";
 import { AnalysisPlaceholder, AnalysisRail } from "./AnalysisRail";
-import { Header, type LiveToggleControl } from "./Header";
+import { Header, type AppModeControl, type LiveToggleControl } from "./Header";
 import { resolveSide } from "../viewModel/compare";
 import { seasonPhase, type SeasonPhase } from "../viewModel/seasonPhase";
+import { resolveAppModeFromSearch, type AppMode } from "../viewModel/weekend";
 import { ScenarioStrip, ScenarioStripPlaceholder } from "./ScenarioStrip";
 import { SessionsPlaceholder, SessionsRail } from "./SessionsRail";
 import { StandingsPanel, type CompareView } from "./StandingsPanel";
+import { WeekendShell } from "./weekend/WeekendShell";
 
 /** Three-region layout from DESIGN.md section 5: sessions rail 320px, standings, analysis rail 360px. */
 function Frame({
@@ -36,6 +38,7 @@ function Frame({
   notice,
   newDataNotice,
   liveToggle,
+  appMode,
   phase = "running",
 }: {
   health: HealthState;
@@ -47,6 +50,7 @@ function Frame({
   notice: DataNotice | null;
   newDataNotice?: ReactNode;
   liveToggle?: LiveToggleControl;
+  appMode?: AppModeControl;
 }) {
   const [showSessions, setShowSessions] = useState(true);
   const [showAnalysis, setShowAnalysis] = useState(true);
@@ -77,6 +81,7 @@ function Frame({
           health={health}
           phase={phase}
           liveToggle={liveToggle}
+          appMode={appMode}
           leftToggle={{ open: showSessions, onToggle: () => setShowSessions((v) => !v) }}
           rightToggle={{ open: showAnalysis, onToggle: () => setShowAnalysis((v) => !v) }}
         />
@@ -101,11 +106,13 @@ function Loaded({
   season,
   state,
   reloadSeason,
+  appMode,
 }: {
   health: HealthState;
   season: SeasonLoad;
   state: SeasonState;
   reloadSeason: () => Promise<boolean>;
+  appMode: AppModeControl;
 }) {
   const [workspace, dispatch] = useWorkspace(state);
   const store = useScenarioStore();
@@ -155,6 +162,7 @@ function Loaded({
       health={health}
       phase={seasonPhase(state)}
       liveToggle={liveToggle}
+      appMode={appMode}
       sessions={<SessionsRail state={state} workspace={workspace} dispatch={dispatch} />}
       standings={<StandingsPanel
           season={season}
@@ -193,15 +201,57 @@ function Loaded({
   );
 }
 
+function initialAppMode(): AppMode {
+  if (typeof window === "undefined") return "title";
+  return resolveAppModeFromSearch(window.location.search);
+}
+
 export function AppShell() {
   const health = useHealth();
   const [season, reloadSeason] = useSeason();
+  const [mode, setMode] = useState<AppMode>(initialAppMode);
 
-  if (season.status === "ready") return <Loaded health={health} season={season} state={season.state} reloadSeason={reloadSeason} />;
+  const handleModeChange = (next: AppMode) => {
+    setMode(next);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (next === "weekend") url.searchParams.set("mode", "weekend");
+      else url.searchParams.delete("mode");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+  };
+
+  const appMode: AppModeControl = { mode, onChange: handleModeChange };
+
+  if (mode === "weekend") {
+    return (
+      <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)] gap-3 p-3">
+        <Header
+          health={health}
+          phase={season.status === "ready" ? seasonPhase(season.state) : "running"}
+          appMode={appMode}
+        />
+        <WeekendShell />
+      </div>
+    );
+  }
+
+  if (season.status === "ready") {
+    return (
+      <Loaded
+        health={health}
+        season={season}
+        state={season.state}
+        reloadSeason={reloadSeason}
+        appMode={appMode}
+      />
+    );
+  }
 
   return (
     <Frame
       health={health}
+      appMode={appMode}
       sessions={
         <SessionsPlaceholder
           title={season.status === "loading" ? "Loading sessions" : "Sessions not loaded"}
