@@ -92,11 +92,17 @@ export function RacePanel({
         dashed: dashedSet.has(d.driverNumber),
         points: d.laps
           .filter((l) => l.position !== null)
-          .map((l) => ({
-            x: l.lap,
-            y: l.position!,
-            title: `${d.driverAbbr} · ${l.lap === 0 ? "Grid" : `L${l.lap}`}: P${l.position}`,
-          })),
+          .map((l) => {
+            const comp = compoundShort(l.compound);
+            const parts: string[] = [];
+            if (comp !== "?") parts.push(comp);
+            if (l.lap > 0 && l.isPitIn) parts.push("Pit");
+            return {
+              x: l.lap,
+              y: l.position!,
+              detail: parts.length > 0 ? parts.join(" · ") : undefined,
+            };
+          }),
       }))
       .filter((s) => s.points.length > 0);
   }, [activeDrivers, dashedSet, data]);
@@ -115,11 +121,18 @@ export function RacePanel({
             l.lapDurationSec !== null &&
             (cleanLapsOnly ? l.isCleanRacingLap : true),
           )
-          .map((l) => ({
-            x: l.lap,
-            y: l.lapDurationSec!,
-            title: `${d.driverAbbr} · L${l.lap} (${l.compound}): ${formatLapSec(l.lapDurationSec)}`,
-          })),
+          .map((l) => {
+            const comp = compoundShort(l.compound);
+            const parts: string[] = [];
+            if (comp !== "?") parts.push(comp);
+            if (l.isPitIn) parts.push("Pit in");
+            else if (l.isPitOut) parts.push("Pit out");
+            return {
+              x: l.lap,
+              y: l.lapDurationSec!,
+              detail: parts.length > 0 ? parts.join(" · ") : undefined,
+            };
+          }),
       }))
       .filter((s) => s.points.length > 0);
   }, [activeDrivers, cleanLapsOnly, dashedSet, data]);
@@ -134,11 +147,19 @@ export function RacePanel({
         dashed: dashedSet.has(d.driverNumber),
         points: d.laps
           .filter((l) => l.lap >= 1 && l.gapToLeaderSec !== null)
-          .map((l) => ({
-            x: l.lap,
-            y: l.gapToLeaderSec!,
-            title: `${d.driverAbbr} · L${l.lap}: +${l.gapToLeaderSec!.toFixed(2)}s`,
-          })),
+          .map((l) => {
+            let detail: string | undefined;
+            if (l.gapToLeaderSec! < 0.005) {
+              detail = "Leader";
+            } else if (l.intervalToAheadSec !== null && l.intervalToAheadSec > 0.005) {
+              detail = `int +${l.intervalToAheadSec.toFixed(2)}s`;
+            }
+            return {
+              x: l.lap,
+              y: l.gapToLeaderSec!,
+              detail,
+            };
+          }),
       }))
       .filter((s) => s.points.length > 0);
   }, [activeDrivers, dashedSet, data]);
@@ -386,6 +407,7 @@ export function RacePanel({
                 yDomain={[1, maxPosition]}
                 yTickCount={6}
                 formatX={(v) => (Math.round(v) === 0 ? "Grid" : `L${Math.round(v)}`)}
+                formatHoverX={(v) => (Math.round(v) === 0 ? "Starting grid" : `Lap ${Math.round(v)}`)}
                 formatY={(v) => `P${Math.round(v)}`}
                 showDots={false}
               />
@@ -434,6 +456,7 @@ export function RacePanel({
                   height={240}
                   xDomain={[1, Math.max(1, data.totalLaps)]}
                   formatX={(v) => `L${Math.round(v)}`}
+                  formatHoverX={(v) => `Lap ${Math.round(v)}`}
                   formatY={(v) => formatLapSec(v)}
                   showDots={false}
                 />
@@ -462,6 +485,7 @@ export function RacePanel({
                   invertY={true}
                   xDomain={[1, Math.max(1, data.totalLaps)]}
                   formatX={(v) => `L${Math.round(v)}`}
+                  formatHoverX={(v) => `Lap ${Math.round(v)}`}
                   formatY={(v) => (v < 0.05 ? "0.0s" : `+${v.toFixed(1)}s`)}
                   showDots={false}
                 />

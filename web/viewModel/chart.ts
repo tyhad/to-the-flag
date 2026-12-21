@@ -105,7 +105,7 @@ export interface LineSeriesInput {
   label: string;
   color: string;
   dashed?: boolean;
-  points: readonly { x: number; y: number; title?: string }[];
+  points: readonly { x: number; y: number; title?: string; detail?: string }[];
 }
 
 export interface LineSeriesGeometry {
@@ -125,8 +125,29 @@ export interface LineSeriesGeometry {
     color: string;
     dashed: boolean;
     polylinePoints: string;
-    circles: { cx: number; cy: number; x: number; y: number; title?: string }[];
+    circles: { cx: number; cy: number; x: number; y: number; title?: string; detail?: string }[];
   }[];
+}
+
+export interface LineHoverRow {
+  id: string;
+  label: string;
+  color: string;
+  dashed: boolean;
+  cx: number;
+  cy: number;
+  x: number;
+  y: number;
+  detail?: string;
+}
+
+export interface LineHoverSnapshot {
+  x: number;
+  svgX: number;
+  xPct: number;
+  flipLeft: boolean;
+  band: { label: string; color: string } | null;
+  rows: LineHoverRow[];
 }
 
 export function buildLineSeriesGeometry(
@@ -179,6 +200,7 @@ export function buildLineSeriesGeometry(
         x: p.x,
         y: p.y,
         title: p.title,
+        detail: p.detail,
       }));
       return {
         id: s.id,
@@ -189,6 +211,75 @@ export function buildLineSeriesGeometry(
         circles,
       };
     }),
+  };
+}
+
+/**
+ * Snap a pointer X coordinate (in SVG viewBox units) to the nearest data X
+ * and collect sorted per-series values + any active neutralization band.
+ */
+export function findLineHoverSnapshot(
+  geo: LineSeriesGeometry,
+  svgX: number,
+  svgWidth: number,
+  opts?: { sortAscending?: boolean },
+): LineHoverSnapshot | null {
+  if (
+    !Number.isFinite(svgX) ||
+    svgX < geo.plot.x - 8 ||
+    svgX > geo.plot.x + geo.plot.width + 8
+  ) {
+    return null;
+  }
+
+  let bestX: number | null = null;
+  let bestCx = 0;
+  let bestDist = Infinity;
+
+  for (const s of geo.series) {
+    for (const c of s.circles) {
+      const dist = Math.abs(c.cx - svgX);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestX = c.x;
+        bestCx = c.cx;
+      }
+    }
+  }
+
+  if (bestX === null) return null;
+
+  const rows: LineHoverRow[] = [];
+  for (const s of geo.series) {
+    const match = s.circles.find((c) => c.x === bestX);
+    if (!match) continue;
+    rows.push({
+      id: s.id,
+      label: s.label,
+      color: s.color,
+      dashed: s.dashed,
+      cx: match.cx,
+      cy: match.cy,
+      x: match.x,
+      y: match.y,
+      detail: match.detail,
+    });
+  }
+
+  const sortAsc = opts?.sortAscending !== false;
+  rows.sort((a, b) => (sortAsc ? a.y - b.y : b.y - a.y));
+
+  const activeBand =
+    geo.bands.find((b) => bestCx >= b.x && bestCx <= b.x + b.width) ?? null;
+  const xPct = Math.min(1, Math.max(0, bestCx / Math.max(1, svgWidth)));
+
+  return {
+    x: bestX,
+    svgX: bestCx,
+    xPct,
+    flipLeft: xPct > 0.62,
+    band: activeBand ? { label: activeBand.label, color: activeBand.color } : null,
+    rows,
   };
 }
 

@@ -4,6 +4,7 @@ import {
   buildLineSeriesGeometry,
   buildScatterGeometry,
   buildStintBarGeometry,
+  findLineHoverSnapshot,
   linearScale,
   niceTicks,
 } from "../web/viewModel/chart";
@@ -118,6 +119,59 @@ describe("web/viewModel/chart", () => {
       500,
     );
     expect(geo.segments[0]!.detail).toBe("SOFT · L1–L14");
+  });
+
+  test("findLineHoverSnapshot snaps to nearest lap, sorts rows, detects band, flips near right edge", () => {
+    const geo = buildLineSeriesGeometry(
+      [
+        {
+          id: "ant",
+          label: "ANT",
+          color: "var(--color-accent)",
+          dashed: false,
+          points: [
+            { x: 1, y: 2, detail: "S" },
+            { x: 5, y: 3, detail: "M · Pit" },
+            { x: 10, y: 1, detail: "H" },
+          ],
+        },
+        {
+          id: "ver",
+          label: "VER",
+          color: "var(--color-yellow)",
+          dashed: true,
+          points: [
+            { x: 1, y: 1, detail: "M" },
+            { x: 5, y: 1, detail: "M" },
+            { x: 10, y: 2, detail: "H" },
+          ],
+        },
+      ],
+      { width: 400, height: 200, invertY: true, xDomain: [1, 10], yDomain: [1, 4] },
+      [{ id: "sc-1", xStart: 4, xEnd: 6, label: "SC", color: "var(--color-yellow)" }],
+    );
+
+    // Outside plot returns null.
+    expect(findLineHoverSnapshot(geo, 0, 400)).toBeNull();
+    expect(findLineHoverSnapshot(geo, 400, 400)).toBeNull();
+
+    // Near lap 5 snaps to x=5, detects SC band, sorts ascending (P1 before P3).
+    const lap5Cx = geo.series[0]!.circles[1]!.cx;
+    const snap5 = findLineHoverSnapshot(geo, lap5Cx + 3, 400);
+    expect(snap5).not.toBeNull();
+    expect(snap5!.x).toBe(5);
+    expect(snap5!.band?.label).toBe("SC");
+    expect(snap5!.flipLeft).toBe(false);
+    expect(snap5!.rows.map((r) => r.label)).toEqual(["VER", "ANT"]);
+    expect(snap5!.rows[1]!.detail).toBe("M · Pit");
+
+    // Near lap 10 flips tooltip to the left.
+    const lap10Cx = geo.series[0]!.circles[2]!.cx;
+    const snap10 = findLineHoverSnapshot(geo, lap10Cx, 400);
+    expect(snap10!.x).toBe(10);
+    expect(snap10!.band).toBeNull();
+    expect(snap10!.flipLeft).toBe(true);
+    expect(snap10!.rows.map((r) => r.label)).toEqual(["ANT", "VER"]);
   });
 
   test("buildHorizontalBarGeometry computes percentages cleanly", () => {
