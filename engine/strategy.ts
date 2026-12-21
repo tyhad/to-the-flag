@@ -16,6 +16,10 @@ export interface StrategyInput {
   compounds: Partial<Record<DryCompound, CompoundModelInput>>;
   windowToleranceSec?: number;
   minStintLaps?: number;
+  /** FP thermal-degradation window in laps before steady-state mechanical wear damping applies. */
+  thermalHorizonLaps?: number;
+  /** Marginal wear multiplier beyond `thermalHorizonLaps` (default 0.5 from 2026 FP-vs-Race ratio). */
+  postThermalDegRatio?: number;
 }
 
 export interface PitWindow {
@@ -54,6 +58,8 @@ export interface StrategyResult {
 
 const DRY_ORDER: readonly DryCompound[] = ["SOFT", "MEDIUM", "HARD"];
 const MIN_EFFECTIVE_DEG = 0.01;
+const DEFAULT_THERMAL_HORIZON_LAPS = 14;
+const DEFAULT_POST_THERMAL_DEG_RATIO = 0.5;
 
 // Conservative fallback offsets relative to MEDIUM when FP long-run data is missing a compound.
 const RELATIVE_TO_MEDIUM: Record<DryCompound, { paceOffsetSec: number; degOffsetSec: number }> = {
@@ -68,8 +74,20 @@ function maxStintFraction(c: DryCompound): number {
   return 0.88;
 }
 
-function stintTime(length: number, pace: number, deg: number): number {
-  return length * pace + deg * ((length * (length - 1)) / 2);
+function stintTime(
+  length: number,
+  pace: number,
+  deg: number,
+  thermalHorizonLaps: number,
+  postThermalDegRatio: number,
+): number {
+  if (length <= thermalHorizonLaps + 1) {
+    return length * pace + deg * ((length * (length - 1)) / 2);
+  }
+  const h = thermalHorizonLaps;
+  const m = length - 1 - h;
+  const wear = ((h + 1) * h) / 2 + m * h + postThermalDegRatio * ((m * (m + 1)) / 2);
+  return length * pace + deg * wear;
 }
 
 function resolveCompounds(
@@ -121,6 +139,8 @@ export function estimatePreRaceStrategy(input: StrategyInput): StrategyResult {
   const pitLossSec = input.pitLossSec;
   const windowToleranceSec = input.windowToleranceSec ?? 1.5;
   const minStintLaps = Math.max(2, input.minStintLaps ?? 6);
+  const thermalHorizonLaps = Math.max(1, Math.round(input.thermalHorizonLaps ?? DEFAULT_THERMAL_HORIZON_LAPS));
+  const postThermalDegRatio = Math.max(0, input.postThermalDegRatio ?? DEFAULT_POST_THERMAL_DEG_RATIO);
 
   const empty = (reason: string): StrategyResult => ({
     available: false,
@@ -176,8 +196,9 @@ export function estimatePreRaceStrategy(input: StrategyInput): StrategyResult {
         const l1 = p1;
         const l2 = raceLaps - p1;
         if (l1 > maxStint[c1] || l2 > maxStint[c2]) continue;
-        const t = stintTime(l1, m1.basePaceSec, m1.degSecPerLap) +
-          stintTime(l2, m2.basePaceSec, m2.degSecPerLap) +
+        const t =
+          stintTime(l1, m1.basePaceSec, m1.degSecPerLap, thermalHorizonLaps, postThermalDegRatio) +
+          stintTime(l2, m2.basePaceSec, m2.degSecPerLap, thermalHorizonLaps, postThermalDegRatio) +
           pitLossSec;
         times.set(p1, t);
         if (t < bestTime) {
@@ -222,15 +243,15 @@ export function estimatePreRaceStrategy(input: StrategyInput): StrategyResult {
         let bestTime = Infinity;
 
         for (let p1 = minStintLaps; p1 <= Math.min(maxStint[c1], raceLaps - 2 * minStintLaps); p1++) {
-          const t1 = stintTime(p1, m1.basePaceSec, m1.degSecPerLap);
+          const t1 = stintTime(p1, m1.basePaceSec, m1.degSecPerLap, thermalHorizonLaps, postThermalDegRatio);
           for (let l2 = minStintLaps; l2 <= Math.min(maxStint[c2], raceLaps - p1 - minStintLaps); l2++) {
             const p2 = p1 + l2;
             const l3 = raceLaps - p2;
             if (l3 > maxStint[c3]) continue;
             const t =
               t1 +
-              stintTime(l2, m2.basePaceSec, m2.degSecPerLap) +
-              stintTime(l3, m3.basePaceSec, m3.degSecPerLap) +
+              stintTime(l2, m2.basePaceSec, m2.degSecPerLap, thermalHorizonLaps, postThermalDegRatio) +
+              stintTime(l3, m3.basePaceSec, m3.degSecPerLap, thermalHorizonLaps, postThermalDegRatio) +
               2 * pitLossSec;
             if (t < bestTime) {
               bestTime = t;
@@ -250,9 +271,9 @@ export function estimatePreRaceStrategy(input: StrategyInput): StrategyResult {
           const l3 = raceLaps - bestP2;
           if (l1 > maxStint[c1] || l2 > maxStint[c2] || l3 > maxStint[c3]) continue;
           const t =
-            stintTime(l1, m1.basePaceSec, m1.degSecPerLap) +
-            stintTime(l2, m2.basePaceSec, m2.degSecPerLap) +
-            stintTime(l3, m3.basePaceSec, m3.degSecPerLap) +
+            stintTime(l1, m1.basePaceSec, m1.degSecPerLap, thermalHorizonLaps, postThermalDegRatio) +
+            stintTime(l2, m2.basePaceSec, m2.degSecPerLap, thermalHorizonLaps, postThermalDegRatio) +
+            stintTime(l3, m3.basePaceSec, m3.degSecPerLap, thermalHorizonLaps, postThermalDegRatio) +
             2 * pitLossSec;
           if (t <= bestTime + windowToleranceSec) win1.push(p1);
         }
@@ -264,9 +285,9 @@ export function estimatePreRaceStrategy(input: StrategyInput): StrategyResult {
           const l3 = raceLaps - p2;
           if (l1 > maxStint[c1] || l2 > maxStint[c2] || l3 > maxStint[c3]) continue;
           const t =
-            stintTime(l1, m1.basePaceSec, m1.degSecPerLap) +
-            stintTime(l2, m2.basePaceSec, m2.degSecPerLap) +
-            stintTime(l3, m3.basePaceSec, m3.degSecPerLap) +
+            stintTime(l1, m1.basePaceSec, m1.degSecPerLap, thermalHorizonLaps, postThermalDegRatio) +
+            stintTime(l2, m2.basePaceSec, m2.degSecPerLap, thermalHorizonLaps, postThermalDegRatio) +
+            stintTime(l3, m3.basePaceSec, m3.degSecPerLap, thermalHorizonLaps, postThermalDegRatio) +
             2 * pitLossSec;
           if (t <= bestTime + windowToleranceSec) win2.push(p2);
         }
@@ -314,10 +335,19 @@ export function estimatePreRaceStrategy(input: StrategyInput): StrategyResult {
 
   const assumptions = [
     "Assumes dry race conditions with at least 2 distinct dry compounds used.",
-    "Degradation is modeled linearly per stint and floored at 0.01 s/lap.",
+    `Degradation is linear through L${thermalHorizonLaps} (FP thermal horizon), then ${postThermalDegRatio}× for steady-state wear (floored at 0.01 s/lap).`,
     `Stint caps: SOFT <= ${maxStint.SOFT}, MEDIUM <= ${maxStint.MEDIUM}, HARD <= ${maxStint.HARD} laps.`,
     "Does not model traffic, undercut warm-up, track evolution, or Safety Car windows.",
   ];
+  const smallSample = DRY_ORDER.filter((c) => {
+    const entry = input.compounds[c];
+    return entry !== undefined && entry.stintCount > 0 && entry.stintCount <= 2;
+  });
+  if (smallSample.length > 0) {
+    assumptions.push(
+      `Small-sample FP compounds (≤ 2 stints: ${smallSample.join(", ")}) are shrunk toward conservative relative offsets.`,
+    );
+  }
   if (synthesized.length > 0) {
     assumptions.push(
       `Synthesized from relative offsets (missing FP long-run data): ${synthesized.join(", ")}.`,

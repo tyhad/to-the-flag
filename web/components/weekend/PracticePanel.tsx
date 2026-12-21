@@ -138,12 +138,12 @@ export function PracticePanel({
               </p>
             </div>
             <div className="rounded-control bg-s2 p-3">
-              <p className="type-label text-text-3">Long-run stints (≥ 5L)</p>
+              <p className="type-label text-text-3">Long-run stints</p>
               <p className="mt-1 text-2xl font-bold tabular-nums text-text">
                 {data.longRuns.stints.length}
               </p>
               <p className="mt-0.5 text-xs text-text-3">
-                {data.degradation.byCompound.length} dry compound(s) sampled
+                {data.degradation.byCompound.length} dry compound(s) · ≥7L preferred (≥5L fallback)
               </p>
             </div>
             <div className="rounded-control bg-s2 p-3">

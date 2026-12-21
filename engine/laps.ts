@@ -81,6 +81,54 @@ export function mean(values: readonly number[]): number | null {
   return sum / values.length;
 }
 
+export interface LinearRegressionResult {
+  slope: number;
+  intercept: number;
+  r2: number;
+  n: number;
+}
+
+/** Robust Theil-Sen regression (median pairwise slope + median intercept). */
+export function theilSenRegression(
+  xs: readonly number[],
+  ys: readonly number[],
+): LinearRegressionResult | null {
+  const n = Math.min(xs.length, ys.length);
+  if (n < 2) return null;
+
+  const slopes: number[] = [];
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const dx = xs[j]! - xs[i]!;
+      if (dx !== 0) {
+        slopes.push((ys[j]! - ys[i]!) / dx);
+      }
+    }
+  }
+  if (slopes.length === 0) return null;
+
+  const slope = median(slopes)!;
+  const intercepts: number[] = [];
+  let sumY = 0;
+  for (let i = 0; i < n; i++) {
+    intercepts.push(ys[i]! - slope * xs[i]!);
+    sumY += ys[i]!;
+  }
+  const intercept = median(intercepts)!;
+  const meanY = sumY / n;
+
+  let syy = 0;
+  let sse = 0;
+  for (let i = 0; i < n; i++) {
+    const dy = ys[i]! - meanY;
+    syy += dy * dy;
+    const err = ys[i]! - (intercept + slope * xs[i]!);
+    sse += err * err;
+  }
+  const r2 = syy === 0 ? 1 : Math.max(0, 1 - sse / syy);
+  return { slope, intercept, r2, n };
+}
+
 export function extractNeutralizedLaps(raceControl: readonly SessionRaceControl[]): Set<number> {
   const flagged = new Set<number>();
   for (const rc of raceControl) {
@@ -192,9 +240,33 @@ export function cleanSessionLaps(
     outlier: 0,
   };
 
+  // Plausible lap-time floor to reject corrupt ultra-short partial lap records from OpenF1.
+  const plausibleDurations: number[] = [];
+  for (const lap of bundle.laps) {
+    if (
+      !lap.isPitOutLap &&
+      lap.lapDuration !== null &&
+      Number.isFinite(lap.lapDuration) &&
+      lap.lapDuration >= 45
+    ) {
+      plausibleDurations.push(lap.lapDuration);
+    }
+  }
+  let minPlausible = 0;
+  if (plausibleDurations.length >= 4) {
+    plausibleDurations.sort((a, b) => a - b);
+    const q25 = plausibleDurations[Math.floor(plausibleDurations.length * 0.25)]!;
+    minPlausible = q25 * 0.78;
+  }
+
   const candidates: CleanLap[] = [];
   for (const lap of bundle.laps) {
-    if (lap.lapDuration === null || !Number.isFinite(lap.lapDuration) || lap.lapDuration <= 0) {
+    if (
+      lap.lapDuration === null ||
+      !Number.isFinite(lap.lapDuration) ||
+      lap.lapDuration <= 0 ||
+      lap.lapDuration < minPlausible
+    ) {
       dropped.invalidTime++;
       continue;
     }
@@ -258,12 +330,30 @@ export function cleanSessionLaps(
     if (m !== null) driverMedians.set(k, m);
   }
 
+  // Track fastest dry laps per session and per driver so cool-down-majority stints cannot hijack stintMedians.
+  let sessionDryFastest = Infinity;
+  const driverDryFastest = new Map<number, number>();
+  for (const c of candidates) {
+    if (!isDryCompound(c.compound)) continue;
+    if (c.lapDuration < sessionDryFastest) sessionDryFastest = c.lapDuration;
+    const prev = driverDryFastest.get(c.driverNumber);
+    if (prev === undefined || c.lapDuration < prev) {
+      driverDryFastest.set(c.driverNumber, c.lapDuration);
+    }
+  }
+
   const laps: CleanLap[] = [];
   for (const c of candidates) {
-    const ref =
+    const rawRef =
       stintMedians.get(`${c.driverNumber}:${c.stintNumber}`) ??
       driverMedians.get(c.driverNumber) ??
       c.lapDuration;
+    let ref = rawRef;
+    if (isDryCompound(c.compound) && Number.isFinite(sessionDryFastest)) {
+      const drvFast = driverDryFastest.get(c.driverNumber) ?? sessionDryFastest;
+      const dryCeilingRef = Math.min(sessionDryFastest * 1.1, drvFast * 1.05);
+      ref = Math.min(rawRef, dryCeilingRef);
+    }
     if (c.lapDuration > ref * outlierThreshold) {
       dropped.outlier++;
       continue;
