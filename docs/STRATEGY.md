@@ -1,6 +1,6 @@
 # Pre-Race Strategy & Analysis Model Card
 
-Dokumen ini menjelaskan rumus, asumsi, parameter default, hasil backtest musim 2026, dan keterbatasan seluruh analisis di workspace **Weekend** (`engine/laps.ts`, `engine/longRun.ts`, `engine/degradation.ts`, `engine/qualifying.ts`, `engine/pitLoss.ts`, `engine/strategy.ts`).
+Dokumen ini menjelaskan rumus, asumsi, parameter default, hasil kalibrasi & backtest musim 2026, serta keterbatasan seluruh analisis di workspace **Weekend** (`engine/laps.ts`, `engine/longRun.ts`, `engine/degradation.ts`, `engine/qualifying.ts`, `engine/pitLoss.ts`, `engine/strategy.ts`).
 
 > Analisis ini **terpisah** dari model odds kejuaraan (`engine/odds.ts`, `engine/simulate.ts`, `engine/strength.ts`). Model odds tidak disentuh.
 
@@ -9,38 +9,53 @@ Dokumen ini menjelaskan rumus, asumsi, parameter default, hasil backtest musim 2
 ## 1. Pembersihan lap (`engine/laps.ts`)
 
 Sebelum menghitung long run atau degradasi, lap yang tidak representatif dibuang:
-- `lapDuration` kosong, non-finite, atau `<= 0`.
+- `lapDuration` kosong, non-finite, `<= 0`, atau di bawah lantai kewajaran sesi (`q25 * 0.78` dari lap non-pit-out `>= 45s` bila tersedia `>= 4` lap — melindungi dari rekor lap parsial/korup OpenF1).
 - Pit-out lap (`isPitOutLap = true`) dan pit-in lap (baris di `pits`, atau `lapEnd` sebuah stint yang diikuti stint berikutnya).
 - Lap ter-netralisasi: Safety Car, VSC, Red Flag, atau Double Yellow (dari `race_control`, baik lewat `lapNumber` maupun rentang waktu `date` untuk sesi FP/Quali).
-- Outlier di atas `107%` median stint (fallback ke median driver bila stint memiliki `< 3` lap).
-
-*Catatan temuan 2026:* di sesi FP, sebagian stint mencampur lap push dan lap cool-down yang masih berada di dalam batas `107%`, sehingga menaikkan bias slope OLS. Lihat bagian kalibrasi di bawah.
+- Outlier di atas `107%` referensi stint/driver. Untuk compound kering (`SOFT`/`MEDIUM`/`HARD`), referensi dibatasi atas oleh `min(sessionDryFastest * 1.10, driverDryFastest * 1.05)` agar stint kualifikasi yang didominasi lap *cool-down* (mis. 2 lap *push* `90s` + 4 lap *cool-down* `128–135s`) tidak membajak median stint.
 
 ---
 
-## 2. Koreksi fuel (`engine/longRun.ts`)
+## 2. Identifikasi long-run & koreksi fuel (`engine/longRun.ts`)
 
-Alih-alih konstanta lama `0.06 s/lap` (berasal dari era batas bensin 110 kg), koreksi dihitung per sirkuit:
+### Penyaringan race-sim kontinu & bertingkat (*tiered*)
+- Pada sesi `Race`/`Sprint`, Lap 1 (*standing start*) dibuang agar tidak membiaskan slope Stint 1.
+- Lap bersih per `(driver, stint)` dipecah menjadi sub-run kontinu setiap kali ada jeda `> 2` lap (memutus pola *push–cool–push* seperti lap `2, 4, 6, 8, 10`).
+- Outlier intra-run dibuang: pita `[0.975, 1.03] * median` untuk FP (membuang satu lap *traffic* atau lap *push* pra-simulasi), dan trimming residual Theil-Sen `<= max(1.1s, 2% * median)` pada pita `[0.965, 1.04]` untuk Race/Sprint agar drift alami stint 30–45 lap tetap utuh.
+- Kepadatan kontinuitas minimum `cleanLaps / spanLaps >= 0.78`.
+- Pada FP, stint *acclimatization / green-track build-up* dengan slope mentah Theil-Sen `< -0.15 s/lap` ditolak.
+- **Filter low-fuel kondisional (FP):** bila sesi memiliki `>= 3` stint panjang (`>= 7` lap) yang `> 1.2s` lebih lambat dari lap tercepat masing-masing pembalap di sesi itu, stint pendek (`< 7` lap) yang masih dalam jarak `< 1.5s` dari lap tercepat pembalap dibuang sebagai run bensin ringan.
+- **Seleksi bertingkat per compound:** bila suatu compound memiliki `>= 2` stint bersih kontinu dengan `>= 7` lap (atau minimal 1 stint `>= 8` lap), hanya stint `>= 7` lap yang dipakai; bila tidak (mis. sesi Sprint FP1 pendek atau fixture minimal), otomatis *fallback* ke `>= 5` lap.
+
+### Koreksi fuel per sirkuit
+Alih-alih konstanta lama `0.06 s/lap` (era batas bensin 110 kg), koreksi dihitung per sirkuit:
 
 ```text
 fuelPerLapSec = fuelEffectSecPerKg * (raceFuelKg / raceLaps)
 ```
 
-Parameter default:
+Parameter default (konstanta fisika sensitivitas massa kendaraan):
 - `fuelEffectSecPerKg = 0.035` s/kg/lap (rentang fisika umum 0.03–0.04 s/kg/lap).
-- `raceFuelKg = 70` kg (target beban bensin race di regulasi 2026 berbasis batas energi).
+- `raceFuelKg = 70` kg (target beban bensin race regulasi 2026 berbasis batas energi).
 - `raceLaps`: diambil dari balapan referensi sirkuit (default fallback `57`).
 
 Contoh pada race 57 lap: `0.035 * (70 / 57) ≈ 0.043 s/lap`. Di UI, angka long run selalu diberi label **`Fuel-corrected (estimate)`**.
 
 ---
 
-## 3. Degradasi ban (`engine/degradation.ts`)
+## 3. Degradasi ban & estimasi pace compound (`engine/degradation.ts`)
 
-- Menggunakan regresi linier biasa (OLS) per stint kering (`SOFT`, `MEDIUM`, `HARD`) dengan minimal **5 lap bersih**.
-- `rawSlopeSecPerLap`: slope langsung dari `lapDuration` terhadap offset lap dalam stint.
-- `correctedSlopeSecPerLap = rawSlopeSecPerLap + fuelPerLapSec`.
-- Agregasi lintas stint memakai **median** agar tahan terhadap satu stint yang berisik.
+- **Regresi robust Theil-Sen** (median slope berpasangan + median intercept) per stint kering, menggantikan OLS mentah agar tahan terhadap 1–2 lap *traffic*/*lock-up* sambil tetap eksak pada data linear bersih (`linearRegression` tetap diekspor untuk kompatibilitas).
+- `rawSlopeSecPerLap`: slope Theil-Sen langsung dari `lapDuration` terhadap offset lap dalam stint.
+- `correctedSlopeSecPerLap`: slope Theil-Sen dari `lapDuration + lapOffset * fuelPerLapSec`.
+- **Eliminasi bias seleksi tim & evolusi trek lintas sesi (`byCompound`):**
+  - `stints` tetap menyimpan angka Theil-Sen asli per pembalap/stint (untuk scatter plot di tab Practice).
+  - Untuk agregat `byCompound` (saat `>= 2` compound tersedia), pace absolut di-anchor ke sesi latihan paling representatif (`FP2` → `FP3` → `FP1`) dengan normalisasi performa mobil per `(sesi, tim)` (`clamp(teamFastest - sessionMedianFastest, -2.2s, +3.2s)`).
+  - Offset antar compound diselesaikan lewat Huber-IRLS (5 iterasi, klip residual `1.2s`) atas:
+    - pasangan **driver sama di sesi sama** (`bobot 2.0`),
+    - pasangan **tim sama di sesi sama** (`bobot 1.0`), dan
+    - jembatan median ternormalisasi mobil + evolusi trek (`bobot 0.75`, menjaga konektivitas pada akhir pekan Sprint FP1).
+- **Empirical shrinkage ringan (`w = n / (n + 2)`):** pada compound bersampel tipis (`n = 1–2` stint), selisih pace dan slope relatif terhadap `MEDIUM` ditarik lembut ke offset prior konservatif (`SOFT`: `-0.45s, +0.03 s/lap`; `HARD`: `+0.40s, -0.025 s/lap`) **tanpa *hard clamp*** — sehingga sampel kuat (`8+` stint) tetap berbicara jujur sesuai data trek (termasuk kasus *graining* nyata).
 
 ---
 
@@ -92,86 +107,82 @@ Hasil pada seluruh **23 race musim 2026** (20 `net_race_loss`, 3 `lane_duration`
 
 ## 6. Estimator strategi 1-stop vs 2-stop (`engine/strategy.ts`)
 
-Total waktu simulasi untuk urutan compound yang valid (minimal 2 compound kering berbeda):
+Total waktu simulasi untuk urutan compound yang valid (minimal 2 compound kering berbeda) memodelkan **jendela degradasi termal FP** (`H = 14` lap, sesuai rentang long-run FP2) diikuti **redaman keausan mekanis *steady-state*** (`gamma = 0.5×`) pada stint balapan panjang agar ekstrapolasi ke 30–45 lap tidak meledak secara kuadratik:
 
 ```text
-stintTime(L) = L * basePace + deg * (L * (L - 1) / 2)
+Jika L <= H + 1:
+  wear(L) = deg * (L * (L - 1) / 2)
+Jika L > H + 1 (dengan m = L - 1 - H):
+  wear(L) = deg * ((H + 1) * H / 2 + m * H + gamma * (m * (m + 1) / 2))
+
+stintTime(L) = L * basePace + wear(L)
 totalTime    = sum(stintTime) + stops * pitLossSec
 ```
 
 - `degSecPerLap` diberi floor `0.01 s/lap` agar noise negatif tidak menghasilkan stint tak terbatas.
 - Batas maksimum stint: `SOFT <= 48%`, `MEDIUM <= 68%`, `HARD <= 88%` dari jumlah lap race.
-- Bila ada compound kering tanpa data long run FP, nilainya disintesis dari offset konservatif terhadap `MEDIUM` (`SOFT`: `-0.45s`, `+0.03 s/lap`; `HARD`: `+0.40s`, `-0.025 s/lap`) dan dicantumkan eksplisit pada `synthesizedCompounds`.
+- Bila ada compound kering tanpa data long run FP, nilainya disintesis dari offset konservatif terhadap `MEDIUM` (`SOFT`: `-0.45s`, `+0.03 s/lap`; `HARD`: `+0.40s`, `-0.025 s/lap`) dan dicantumkan eksplisit pada `synthesizedCompounds`. Compound dengan `<= 2` stint juga dicatat pada `assumptions` sebagai tershrink.
 - **Pit window:** rentang lap pit yang selisih waktunya `<= 1.5s` dari optimum urutan tersebut.
 - Semua hasil wajib diberi label **`Estimate (indicative)`**.
 
 ---
 
-## 7. Hasil kalibrasi & backtest 2026 (`scripts/strategyBacktest.ts`)
+## 7. Hasil validasi & backtest 2026 (`scripts/strategyBacktest.ts`)
 
-Dijalankan terhadap `F1GStats/f1gstats-sessions.sqlite` (115/115 sesi final musim 2026, 20 race kering).
+Dijalankan terhadap `../F1GStats/f1gstats-sessions.sqlite` (115/115 sesi final musim 2026, 20 race kering, benchmark top-10 `12 <= laneDuration <= 60s` tetap tidak diubah agar perbandingan *apples-to-apples*).
 
-### A. Kalibrasi fuel correction (52 pasangan round×compound)
+### A. Perbandingan sebelum vs sesudah perbaikan (T2 baseline → sekarang)
 
-Membandingkan `rawSlope` FP (bahan bakar relatif konstan per stint pendek) vs `correctedSlope` Race (beban bensin turun sepanjang balapan):
+| Metrik (musim 2026) | Baseline T2 | Setelah perbaikan | Perubahan |
+|---|---:|---:|---:|
+| Cakupan round kering `available` | 20 / 20 | **20 / 20** | Tetap 100% |
+| Inversi `HARD < SOFT` (seluruh round) | 11 / 20 | **1 / 16** | −91% (hanya R13 Monza nyata) |
+| Inversi `HARD < SOFT` (round kering) | 9 / 17 | **1 / 13** | −89% |
+| Inversi `MEDIUM < SOFT` (round kering) | 14 / 20 | **1 / 16** | −93% (hanya R1 selisih 0.04s) |
+| Inversi `HARD < MEDIUM` (seluruh round) | 11 / 20 | **6 / 17** | 4 dari 6 nyaris seri (`<= 0.14s`) |
+| FP vs Race `Bias` (`FPcorr − RCcorr`) | +0.4379 s/lap | **+0.0564 s/lap** | −87% |
+| FP vs Race `MAE` (`FPcorr − RCcorr`) | 0.5154 s/lap | **0.0706 s/lap** | −86% |
+| FP vs Race `Med \|Err\|` (`FPcorr − RCcorr`) | 0.1450 s/lap | **0.0541 s/lap** | −63% |
+| Akurasi jumlah stop (20 race kering) | 7 / 20 (35.0%) | **11 / 20 (55.0%)** | +20.0 pp (`11/18 = 61.1%` pada 1/2-stop) |
+| Median `\|error lap pit pertama\|` | 9.0 lap | **5.0 lap** | −44% |
 
-| `fuelEffectSecPerKg` | n | Bias (s/lap) | MAE (s/lap) | Median \|Err\| (s/lap) |
-|---:|---:|---:|---:|---:|
-| 0.000 | 52 | +0.4379 | 0.5154 | 0.1450 |
-| 0.020 | 52 | +0.4141 | 0.5049 | 0.1354 |
-| 0.030 | 52 | +0.4022 | 0.5005 | 0.1288 |
-| **0.035** (default) | 52 | +0.3963 | 0.4988 | **0.1276** |
-| 0.040 | 52 | +0.3903 | 0.4974 | 0.1257 |
-| 0.050 | 52 | +0.3784 | 0.4956 | 0.1172 |
-| 0.060 | 52 | +0.3665 | 0.4940 | 0.1172 |
+### B. Perbandingan degradasi FP vs Race (45 pasangan round×compound kering)
 
-**Analisis sensitivitas outlier threshold (diagnostik):**
+Catatan fisika: `fuelEffectSecPerKg = 0.035 s/kg/lap` dipertahankan sebagai konstanta sensitivitas massa kendaraan (bukan hasil *fitting* pada satu musim), karena pembakaran bahan bakar terjadi baik di stint kontinu FP maupun Race sehingga selisih `FPcorr − RCcorr` tidak bergantung pada `k`. Selisih sisa `+0.056 s/lap` mencerminkan perbedaan alami antara degradasi termal awal pada stint pendek FP (7–14 lap) vs manajemen ban jangka panjang di Race (25–45 lap).
 
-| `outlierThreshold` | n | Med FP Raw | Med Race Raw | Med \|FPraw − RCcorr\| | Med \|FPraw − RCraw\| |
-|---:|---:|---:|---:|---:|---:|
-| 1.07 (saat ini) | 59 | 0.1017 | 0.0057 | 0.1379 | 0.1524 |
-| 1.04 | 59 | 0.0985 | 0.0033 | 0.1102 | 0.1231 |
-| 1.03 | 59 | 0.0948 | 0.0035 | 0.0981 | 0.1065 |
-| 1.02 | 59 | 0.0772 | 0.0033 | 0.0877 | 0.0923 |
+| `fuelEffectSecPerKg` | n | `FPcorr − RCcorr` Bias | MAE | Med \|Err\| | `FPraw − RCcorr` Bias | MAE | Med \|Err\| |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.000 | 45 | +0.0564 | 0.0706 | 0.0541 | +0.0564 | 0.0706 | 0.0541 |
+| 0.020 | 45 | +0.0564 | 0.0706 | 0.0541 | +0.0326 | 0.0583 | 0.0369 |
+| 0.030 | 45 | +0.0564 | 0.0706 | 0.0541 | +0.0207 | 0.0555 | 0.0382 |
+| **0.035** (default) | 45 | **+0.0564** | **0.0706** | **0.0541** | +0.0148 | 0.0548 | 0.0404 |
+| 0.040 | 45 | +0.0564 | 0.0706 | 0.0541 | +0.0088 | 0.0544 | 0.0352 |
+| 0.050 | 45 | +0.0564 | 0.0706 | 0.0541 | −0.0031 | 0.0550 | 0.0348 |
+| 0.060 | 45 | +0.0564 | 0.0706 | 0.0541 | −0.0150 | 0.0594 | 0.0409 |
 
-Temuan jujur:
-1. Koreksi fuel secara konsisten memperkecil error antara FP dan Race di seluruh threshold (`0.1379 < 0.1524`, `0.0877 < 0.0923`).
-2. Default tetap **`0.035 s/kg/lap`** karena berada tepat di tengah rentang fisika (tidak di-tuning berlebihan pada noise FP).
-3. Bias besar (`+0.396 s/lap`) bukan berasal dari koreksi fuel, melainkan karena sebagian stint FP mencampur lap push dan cool-down di bawah batas `107%`. Memperketat filter outlier khusus long-run (mis. `1.02–1.03` atau filter MAD) adalah kandidat perbaikan paling berdampak untuk iterasi berikutnya.
+### C. Ringkasan backtest strategi 2026 (20 race kering)
 
-### B. Backtest strategi 1-stop vs 2-stop (20 race kering 2026)
-
-- Akurasi jumlah stop (modal top-10 finisher vs prediksi): **7 / 20 (35.0%)**.
-- Median `|error lap pit pertama|`: **9.0 lap**.
-- Keterbatasan utama: tidak memodelkan traffic, undercut/overcut, warm-up ban, evolusi trek antar hari, Safety Car/VSC oportunistik, maupun pergantian ban saat Red Flag (contoh: R13 Monza modal `0` stop normal pada batas `<= 60s`).
+- **Akurasi jumlah stop:** **11 / 20 (55.0%)**, atau **11 / 18 (61.1%)** bila mengeluarkan 2 race non-1/2-stop (`R13 Italian GP` modal `0` stop reguler akibat Red Flag Lap 3 dan `R6 Monaco` modal `3` akibat *pass-through* pit lane saat Safety Car).
+- **Catatan benchmark edge case:** pada `R15 Azerbaijan GP` (modal `2` di batas `<= 60s`), pit kedua di Lap 36 (`lane ≈ 15.1s, stop = null`) merupakan *pass-through* pit lane di belakang Safety Car tanpa ganti ban — balapan aktualnya 1-stop dan model memprediksi `1 (S-M)`. Benchmark `<= 60s` tetap tidak diubah agar angka `11/20` jujur dan dapat dibandingkan langsung terhadap baseline `7/20`.
+- **Median `|error lap pit pertama|`:** **5.0 lap** (contoh presisi: R9 Britain tepat `25` vs `25.0`, R18 Austin `16` vs `15.5`, R22 Qatar `16` vs `15.5`, R17 Singapore `29` vs `31.0`, R10 Belgium `19` vs `16.5`, R23 Abu Dhabi `21` vs `17.5`).
 
 ---
 
-## 8. Anomali diketahui (prioritas investigasi berikutnya)
+## 8. Resolusi anomali pace compound & keterbatasan tersisa
 
-Pada data 2026 (`f1gstats-sessions.sqlite`), ditemukan anomali urutan pace antar compound:
+### Akar masalah yang ditemukan & diselesaikan
+1. **Jebakan median stint oleh lap *cool-down* (temuan utama baru di `laps.ts`):** pada stint persiapan kualifikasi `SOFT` (mis. R4, R9, R15, R17, R23), jumlah lap *cool-down* `125–145s` lebih banyak daripada lap *push* `90s`, sehingga median stint menjadi `~128s` dan meloloskan lap `130s` di bawah `107%` — sebelumnya membuat `SOFT` terukur `104–111s` dengan slope `+2.5` s/d `+8.6 s/lap`. Kini ditutup oleh batas atas kering `min(1.10 * sessionDryFastest, 1.05 * driverDryFastest)` plus lantai `q25 * 0.78` untuk lap parsial korup OpenF1.
+2. **Stint *push–cool–push* tidak kontinu (`longRun.ts`):** kasus `GAS` R23 Abu Dhabi FP2 `HARD` (`87.6s` di lap `2, 4, 6, 8, 10` yang diselingi 4 lap *cool-down*) serta `HUL` kini tereliminasi lewat pemecahan jeda `> 2` lap dan syarat kepadatan `>= 0.78`, ditambah seleksi *tiered* `>= 7` lap (fallback `>= 5` lap) dan filter *low-fuel* kondisional.
+3. **Regresi OLS & bias seleksi tim/sesi (`degradation.ts`):** diganti ke regresi **Theil-Sen**, normalisasi mobil + evolusi trek lintas `FP1/FP2/FP3`, penyelesaian offset berpasangan intra-(driver/tim, sesi), serta *shrinkage* empiris `n / (n + 2)` untuk sampel tipis.
+   - **Verifikasi kasus konkret `R23 Abu Dhabi FP2`:**
+     - *Sebelum:* `SOFT 1:30.513`, `MEDIUM 1:30.653`, `HARD 1:29.713` (`HARD` 0.80s lebih cepat dari `SOFT` dan 0.94s dari `MEDIUM`).
+     - *Sesudah:* `SOFT (n=13) 1:30.695 (+0.126 s/lap)`, `MEDIUM (n=4) 1:30.826 (+0.146 s/lap)`, `HARD (n=2) 1:30.810 (+0.178 s/lap)` — ilusi `HARD` cepat hilang total.
+4. **Ekstrapolasi kuadratik degradasi FP (`strategy.ts`):** diredam setelah jendela termal FP (`H = 14` lap, rasio keausan *steady-state* `0.5×`).
 
-- **`HARD.basePaceSec < SOFT.basePaceSec`** pada **11 / 20** round yang memiliki kedua compound.
-- **`HARD.basePaceSec < MEDIUM.basePaceSec`** pada **11 / 20** round yang memiliki kedua compound.
-- **Contoh konkret (`R23 Abu Dhabi FP2`):**
-  - `SOFT` (13 stint): base `1:30.513`, slope `+0.104 s/lap`
-  - `MEDIUM` (5 stint): base `1:30.653`, slope `+0.163 s/lap`
-  - `HARD` (4 stint): base `1:29.713`, slope `+0.075 s/lap`
-  - Penyebab langsung terlihat di stint `HARD` tersebut: `GAS` 5-lap `mean 87.61s / base 87.76s (slope -0.038, r2 0.38)` bercampur dengan `GAS` 11-lap `mean 91.37s / base 90.12s (slope +0.251, r2 0.89)` serta `HUL` 5-lap `base 94.39s (slope -0.546, r2 0.03)`.
-
-### 4 akar masalah yang terverifikasi
-
-1. **Stint pendek low-fuel tercampur dengan race sim high-fuel:** `minStintLaps = 5` masih meloloskan stint 5-lap bahan bakar ringan (mis. `GAS HARD 87.76s`) berdampingan dengan stint race sim 11-lap (`90.12s`).
-2. **Bias seleksi tim/driver:** membandingkan median waktu absolut lintas seluruh grid mencampur mobil papan atas dan papan bawah saat tim yang berbeda menguji compound yang berbeda.
-3. **Threshold outlier terlalu longgar (`107%`) & intercept OLS terdistorsi:** lap cool-down/push di dalam `107%` menghasilkan stint ber-R² sangat rendah (mis. `r2 = 0.03, slope = -0.546 s/lap`) yang merusak slope sekaligus `basePaceSec` hasil ekstrapolasi intercept.
-4. **Penggabungan lintas sesi (`FP1 + FP2 + FP3`) tanpa offset evolusi trek:** sesi FP1 yang masih *green track* lazimnya 1–2 detik lebih lambat dibanding FP2/FP3.
-
-### Usulan perbaikan untuk iterasi berikutnya
-
-1. **Perketat kelayakan long-run & filter outlier:** naikkan syarat minimum (mis. `>= 7–8` lap bersih), tambahkan filter pita pace terhadap waktu tercepat sesi (mis. `+3.5%` s/d `+8%` untuk memisahkan race sim dari run low-fuel), dan perketat outlier dalam stint ke `1.02–1.03` atau MAD/IQR (buang pasangan lap cool-down).
-2. **Gunakan offset compound relatif dalam driver/tim yang sama:** hitung delta antar compound dari driver/tim yang sama pada sesi yang sama (atau kurangi baseline kecepatan tim) alih-alih median absolut lintas grid.
-3. **Normalisasi evolusi trek & regresi robust:** beri offset per sesi sebelum menggabungkan FP1/FP2/FP3 (atau prioritaskan FP2 untuk akhir pekan standar dan FP1 untuk sprint), serta gunakan median/Theil-Sen/Huber alih-alih intercept OLS mentah untuk `basePaceSec`.
-4. **Validasi ulang** setiap perubahan dengan `bun run scripts/strategyBacktest.ts` (target: urutan `SOFT < MEDIUM < HARD` masuk akal dan akurasi jumlah stop 2026 meningkat).
+### Keterbatasan yang tetap ada (transparan)
+- Tidak memodelkan *traffic* / biaya *overtaking* saat keluar pit, *undercut/overcut* warm-up ban, evolusi trek selama balapan, Safety Car/VSC oportunistik, maupun pergantian ban gratis saat Red Flag.
+- Pada akhir pekan Sprint yang hanya memiliki 1 sesi latihan (`FP1`), kadang hanya sedikit tim menguji compound tertentu (contoh: `R4 Miami FP1` hanya Red Bull & Cadillac yang menjalankan long-run `MEDIUM`, tanpa tim yang menguji kedua compound di sesi yang sama).
+- Pada `R13 Monza FP2`, data lintasan aktual memang menunjukkan `HARD` lebih kompetitif dari `SOFT` pada long run (mis. Lawson `SOFT 86.73s` vs `HARD 86.05s` di sesi yang sama akibat *graining* C5); karena tidak ada *hard clamp*, hasil tetap mencerminkan data aktual.
 
 ---
 

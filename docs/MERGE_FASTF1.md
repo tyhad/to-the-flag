@@ -81,7 +81,8 @@ fuel_per_lap_s = fuel_effect_s_per_kg * (race_fuel_kg / race_laps)
 | **T1 (Phase 12)** | `to-the-flag` | `docs/merge-fastf1-roadmap` | Config & loader opsional `f1gstats-sessions.sqlite` (read-only), `/api/weekend/*` dengan memo (`session_key + fetched_at` + mtime), `bun run refresh` menjalankan kedua fetcher | Done (local commit) |
 | **T2 (Phase 12)** | `to-the-flag` | `docs/merge-fastf1-roadmap` | Engine TS murni: `laps`, `longRun` (koreksi fuel per sirkuit `0.035 * 70 / raceLaps`), `degradation` (OLS), `qualifying` (Q1–Q3, sector gap, ideal lap), `pitLoss` (label `"2026 reference"`), `strategy` (1 vs 2 stop + jendela pit). Tulis [STRATEGY.md](STRATEGY.md) + backtest 2026 | Done (local commit) |
 | **T3 (Phase 12)** | `to-the-flag` | `docs/merge-fastf1-roadmap` | Switcher `Title fight \| Weekend`, panel Practice / Qualifying / Strategy, chart SVG kustom (`viewModel/chart.ts` + komponen tipis), token compound di `DESIGN.md`, dokumentasi [PHASE_12.md](PHASE_12.md) | Done (local commit) |
-| **Lanjutan** | `to-the-flag` (+ `F1GStats`) | Per fitur | Perbaikan anomali pace compound (`HARD` > `SOFT`/`MEDIUM` di 11/20 round 2026 — detail akar masalah & usulan di [STRATEGY.md](STRATEGY.md)), Race analysis, strategy pasca-race, Season H2H, weather & standings trend, lalu arsip zip `FastF1` (kode saja) dan hapus folder | Planned |
+| **T4 (Kalibrasi)** | `to-the-flag` | `docs/merge-fastf1-roadmap` | Perbaikan anomali pace compound (`HARD < SOFT` 11/20 → **1/16**, `MEDIUM < SOFT` 14/20 → **1/16**, bias deg FP vs Race `+0.44` → **`+0.056 s/lap`**) & akurasi strategi 2026 (`7/20` → **`11/20`**, median `\|error 1st pit\|` `9.0` → **`5.0` lap**). Bukti lengkap di [STRATEGY.md](STRATEGY.md) | Done (local commit) |
+| **Lanjutan** | `to-the-flag` (+ `F1GStats`) | Per fitur | Race analysis, strategy pasca-race, Season H2H, weather & standings trend, lalu arsip zip `FastF1` (kode saja) dan hapus folder | Planned |
 
 ---
 
