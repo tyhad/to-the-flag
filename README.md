@@ -52,7 +52,7 @@ The picture the *Export picture* button downloads: the square size, with the odd
 | `bun run build` | Bundle the web UI into `dist/` (minified) |
 | `bun run start` | Serve the built production UI (`dist/`) with the API |
 | `bun run refresh` | Run F1GStats fetchers to update `f1gstats.sqlite` and `f1gstats-sessions.sqlite` (supports `--standings-only` and `--sessions-only`) |
-| `bun run scripts/strategyBacktest.ts [db]` | Calibrate fuel correction and backtest the pre-race 1-stop vs 2-stop strategy estimator against 2026 sessions. See `docs/STRATEGY.md` |
+| `bun run scripts/strategyBacktest.ts [db]` | Audit compound pace ordering, compare FP vs Race degradation, and backtest the pre-race 1-stop vs 2-stop strategy estimator against 2026 sessions. See `docs/STRATEGY.md` |
 | `bun test` | Run all tests |
 | `bun run typecheck` | Type-check the whole project (`tsc --noEmit`) |
 | `bun run check` | Print season status (with each entry's best place) and paths, for drivers and for constructors, from the real data file. `-- --driver CODE` or `-- --team ID` limits the path blocks to one; `-- --json` prints everything as JSON |
@@ -167,8 +167,7 @@ To the Flag is an unofficial fan project. It is not affiliated with, endorsed or
 
 The data comes from third-party sources, each under its own terms:
 - Jolpica F1 API (api.jolpi.ca), the community successor to the Ergast API: schedules, results and standings.
-- FastF1, a Python library: session data.
-- OpenF1: starting-grid information.
+- OpenF1: starting-grid information and per-session timing/lap data used by the *Weekend* workspace.
 
 Check each source's terms before reusing its data. What the owner checked is recorded in [`docs/DATA_TERMS.md`](docs/DATA_TERMS.md). The software and the fonts this app is built on, with their licenses, are listed in [`THIRD_PARTY.md`](THIRD_PARTY.md).
 
