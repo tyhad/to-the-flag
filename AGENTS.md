@@ -16,6 +16,7 @@ Phase 8 (race weekend: a manual starting grid that overrides the data grid for t
 Phase 9 (model v3 for the points chance and expected finish) is done (`docs/PHASE_9.md`): two candidate fixes were evaluated and rejected, so the model stays v2 and the race forecast keeps its "indicative" note (`docs/MODEL.md`, "Model v3").
 Phase 10 (release V1.0: season edge states, the write-host allowlist, scenario export and import, credits, the rollover guide, screenshots, a rehearsal; see docs/PHASE_10.md and docs/REHEARSAL.md) is done and released as 1.0.0 in both repositories, tagged v1.0.0.
 Phase 11 (multi-season prior, the last phase on the roadmap) is done (`docs/PHASE_11.md`): the carryover is in the engine and the evaluation ran, but no candidate passed D64, so the model stays v2, the runtime and UI steps were not built, and the project is now in maintenance (`docs/SEASON_ROLLOVER.md`).
+Phase 12 (Weekend pre-race analysis, merging FastF1 into F1GStats + to-the-flag; `docs/MERGE_FASTF1.md`, `docs/PHASE_12.md`, `docs/STRATEGY.md`) adds the optional read-only `f1gstats-sessions.sqlite` loader, memoized `/api/weekend/*` routes, dual `bun run refresh`, pure TS pre-race engine (`laps`, `longRun`, `degradation`, `qualifying`, `pitLoss`, `strategy`), custom SVG charts, `--color-tyre-*` tokens, and the `Title fight | Weekend` switcher.
 
 ## Read first, in this order
 1. `SPEC.md`: product, domain rules, data contract, phases, decisions.
@@ -29,6 +30,7 @@ Phase 11 (multi-season prior, the last phase on the roadmap) is done (`docs/PHAS
 9. `docs/PHASE_8.md`: the race weekend task list.
 10. `docs/EXPORT.md`: the PNG card (how it is built, its rules, and the steps to add content). Read it before touching the export.
 11. `docs/PHASE_11.md`: the multi-season prior task list and D61 to D65. Read it (and the Phase 11 section of `docs/MODEL.md`) before touching `priorCarryover` or the carryover evaluation.
+12. `docs/MERGE_FASTF1.md`, `docs/PHASE_12.md`, and `docs/STRATEGY.md`: the FastF1 → F1GStats + to-the-flag merge roadmap, Phase 12 Weekend workspace architecture, and pre-race strategy model card (with 2026 calibration and backtest).
 
 If code and documents disagree, follow the documents and ask the owner.
 
@@ -48,11 +50,11 @@ Phase 1 must provide these scripts with exactly these names:
 - `bun run title-check`: the what-if sensitivity table and, with the history files, the title odds against the real champions
 
 ## Planned layout
-- `engine/`: pure functions (points, standings, countback, Path Solver for drivers and for teams (`teams`, `teamStatus`, `teamSolver`), and the Monte Carlo odds: `strength`, `simulate`, `odds`, `rng`)
-- `data/`: read-only loader for `f1gstats.sqlite` (the only place besides `scripts/` that touches the database)
-- `scripts/`: CLI tools (`check.ts`, `exportFixture.ts`, `addClassified.ts`, `backtest.ts`, `calibrate.ts`, `titleCheck.ts`)
-- `api/`: Elysia routes, including `/api/feed/*` for the overlay
-- `web/`: what-if UI (`components/`, `viewModel/` for the testable logic, hooks, and `oddsWorker.ts`, which is bundled as its own file)
+- `engine/`: pure functions (points, standings, countback, Path Solver for drivers and for teams (`teams`, `teamStatus`, `teamSolver`), Monte Carlo odds: `strength`, `simulate`, `odds`, `rng`, and Phase 12 pre-race analysis: `weekendTypes`, `laps`, `longRun`, `degradation`, `qualifying`, `pitLoss`, `strategy`)
+- `data/`: read-only loaders for `f1gstats.sqlite` (`loadSeason.ts`) and optional `f1gstats-sessions.sqlite` (`loadSessions.ts`) — the only place besides `scripts/` that touches the database
+- `scripts/`: CLI tools (`check.ts`, `exportFixture.ts`, `addClassified.ts`, `backtest.ts`, `calibrate.ts`, `titleCheck.ts`, `strategyBacktest.ts`)
+- `api/`: Elysia routes, including `/api/feed/*` for the overlay and `/api/weekend/*` for Weekend analysis
+- `web/`: what-if UI (`components/`, `components/weekend/`, `components/charts/` custom SVGs, `viewModel/` for testable logic including `chart.ts` and `weekend.ts`, hooks including `useWeekend.ts`, and `oddsWorker.ts`, which is bundled as its own file)
 - `shared/`: small pure helpers used by both server and browser (scenario share codec)
 - `tests/fixtures/`: small hand-made season data for rule tests
 

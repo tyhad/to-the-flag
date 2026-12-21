@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Phase 12 (Weekend pre-race analysis): konsolidasi fitur pre-race dari dashboard `FastF1` ke workspace **Weekend** (`Title fight | Weekend` switcher, `?mode=weekend`):
+  - **T1**: konfigurasi opsional `F1GSTATS_SESSIONS_DB`, loader read-only `data/loadSessions.ts`, endpoint memoized `/api/weekend`, `/api/weekend/:sessionKey/practice`, `/api/weekend/:sessionKey/qualifying`, `/api/weekend/round/:round/strategy`, serta `bun run refresh` ganda (`--standings-only`, `--sessions-only`).
+  - **T2**: engine TypeScript murni (`laps`, `longRun` dengan koreksi fuel per sirkuit, `degradation`, `qualifying`, `pitLoss`, `strategy`), skrip `scripts/strategyBacktest.ts`, dan model card `docs/STRATEGY.md`. Model odds tidak berubah.
+  - **T3**: token ban `--color-tyre-*` di `DESIGN.md`/`web/styles/theme.css`, `teamColorByName`, chart SVG buatan sendiri (`web/viewModel/chart.ts` + `web/components/charts/`), serta panel Practice, Qualifying, dan Strategy (`web/components/weekend/`). Dokumentasi: `docs/PHASE_12.md` dan `docs/MERGE_FASTF1.md`.
 - A podium picture in the Race tab: pick P1, P2 and P3 for a prediction or a race result and export a 1080×1080
   PNG. Nothing is saved.
 

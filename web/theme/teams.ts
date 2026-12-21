@@ -38,3 +38,27 @@ export const FALLBACK_TEAM_COLOR = "var(--color-line)";
 export function teamColor(constructorId: string): string {
   return TEAM_COLORS[constructorId]?.display ?? FALLBACK_TEAM_COLOR;
 }
+
+const TEAM_NAME_TO_ID: ReadonlyArray<[RegExp, string]> = [
+  [/mclaren/, "mclaren"],
+  [/mercedes/, "mercedes"],
+  [/red\s*bull/, "red_bull"],
+  [/ferrari/, "ferrari"],
+  [/williams/, "williams"],
+  [/racing\s*bulls|\brb\b/, "rb"],
+  [/aston\s*martin/, "aston_martin"],
+  [/haas/, "haas"],
+  [/audi|sauber/, "audi"],
+  [/alpine/, "alpine"],
+  [/cadillac/, "cadillac"],
+];
+
+/** Map an OpenF1/Jolpica team display name to the team's contrast-safe color token. */
+export function teamColorByName(teamName: string | null | undefined): string {
+  if (!teamName) return FALLBACK_TEAM_COLOR;
+  const norm = teamName.trim().toLowerCase();
+  for (const [pattern, id] of TEAM_NAME_TO_ID) {
+    if (pattern.test(norm)) return teamColor(id);
+  }
+  return FALLBACK_TEAM_COLOR;
+}

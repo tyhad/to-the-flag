@@ -22,6 +22,7 @@ Set results for the remaining sessions and watch the table, the title status and
 
 - **Set the starting grid.** The *Race* tab shows the grid of the next race and where it comes from. Correct it (move a driver, drop places, back of the grid, pit-lane start, or paste a whole list) and *Save grid*; *Likely?* and the race forecast then use your grid.
 - **See the race forecast.** Under the grid, for each driver: the chance to win, to finish on the podium and in the points, and the expected finish. It is a model estimate for the next race only.
+- **Analyze a race weekend (`Weekend`).** Switch from *Title fight* to *Weekend* in the header (or open `?mode=weekend`) to inspect FP long-run pace (fuel-corrected, estimated), tyre degradation slopes, Qualifying Q1–Q3 progression with sector gaps and ideal lap, circuit pit-loss estimates (`2026 reference`), and indicative 1-stop vs 2-stop strategy windows from `f1gstats-sessions.sqlite`. See [`docs/STRATEGY.md`](docs/STRATEGY.md) and [`docs/MERGE_FASTF1.md`](docs/MERGE_FASTF1.md).
 
 *Possible?* is exact arithmetic and *Likely?* is a model; the two are never mixed into one figure.
 
@@ -50,7 +51,8 @@ The picture the *Export picture* button downloads: the square size, with the odd
 | `bun run dev` | Build the web UI, serve it with the API, rebuild on changes under `web/` |
 | `bun run build` | Bundle the web UI into `dist/` (minified) |
 | `bun run start` | Serve the built production UI (`dist/`) with the API |
-| `bun run refresh` | Run F1GStats fetch to update local database (`f1gstats.sqlite`) |
+| `bun run refresh` | Run F1GStats fetchers to update `f1gstats.sqlite` and `f1gstats-sessions.sqlite` (supports `--standings-only` and `--sessions-only`) |
+| `bun run scripts/strategyBacktest.ts [db]` | Calibrate fuel correction and backtest the pre-race 1-stop vs 2-stop strategy estimator against 2026 sessions. See `docs/STRATEGY.md` |
 | `bun test` | Run all tests |
 | `bun run typecheck` | Type-check the whole project (`tsc --noEmit`) |
 | `bun run check` | Print season status (with each entry's best place) and paths, for drivers and for constructors, from the real data file. `-- --driver CODE` or `-- --team ID` limits the path blocks to one; `-- --json` prints everything as JSON |
@@ -71,7 +73,8 @@ Copy `.env.example` to `.env` and adjust. All values are optional.
 | Variable | Default | Meaning |
 |---|---|---|
 | `F1GSTATS_DB` | `../F1GStats/f1gstats.sqlite` | Path to the read-only F1GStats database |
-| `F1GSTATS_PY` | `py` on Windows, `python3` elsewhere | Python for `bun run refresh`. It must be the one with FastF1 installed: use the F1GStats virtual environment (`../F1GStats/venv/Scripts/python.exe` on Windows), because activating it in another terminal does not reach the command |
+| `F1GSTATS_SESSIONS_DB` | `../F1GStats/f1gstats-sessions.sqlite` | Optional path to the read-only per-session OpenF1 database used by the *Weekend* workspace |
+| `F1GSTATS_PY` | `py` on Windows, `python3` elsewhere | Python for `bun run refresh` (usually the F1GStats virtual environment; only `requests` is required since Phase 11 removed `fastf1`) |
 | `TTF_DB` | `./to-the-flag.sqlite` | Where saved scenarios and the active overlay scenario are kept |
 | `PORT` | `3100` | Server port (LiveOverlay Studio uses 3000) |
 | `HOST` | `127.0.0.1` | Server host. Keep it local: there is no login |
