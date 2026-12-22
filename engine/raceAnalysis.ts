@@ -2,7 +2,8 @@
  * Pure Race & Sprint analysis engine for OpenF1 session bundles.
  * No I/O, no DOM, no `new Date(`.
  */
-import { median, parseIsoUtcMs } from "./laps";
+import { linearRegression } from "./degradation";
+import { mean, median, parseIsoUtcMs } from "./laps";
 import { buildRaceFuelProfile, type RaceFuelProfile } from "./longRun";
 import { estimateCircuitPitLoss, type PitLossEstimate } from "./pitLoss";
 import type {
@@ -51,6 +52,106 @@ export interface RaceDriverStint {
   lapEnd: number;
   laps: number;
   tyreAgeAtStart: number;
+  cleanLapCount: number;
+  cleanStartLap: number | null;
+  cleanEndLap: number | null;
+  avgLapSec: number | null;
+  slopeSecPerLap: number | null;
+  interceptSec: number | null;
+}
+
+export interface RaceStintRegressionStats {
+  cleanLaps: number[];
+  cleanLapCount: number;
+  cleanStartLap: number | null;
+  cleanEndLap: number | null;
+  avgLapSec: number | null;
+  slopeSecPerLap: number | null;
+  interceptSec: number | null;
+}
+
+/**
+ * Computes clean-lap average and OLS linear regression for a single driver stint.
+ * Filters single-lap spin/incident outliers (>107% of stint clean median) on the full stint
+ * so the eligible clean-lap set stays stable when adjusting the [startLap, endLap] range.
+ */
+export function computeRaceStintRegression(
+  laps: readonly RaceDriverLapPoint[],
+  stintNumber: number,
+  range?: { startLap?: number; endLap?: number },
+): RaceStintRegressionStats {
+  const baseClean = laps
+    .filter(
+      (l) =>
+        l.stintNumber === stintNumber &&
+        l.lap >= 1 &&
+        l.isCleanRacingLap &&
+        l.lapDurationSec !== null &&
+        Number.isFinite(l.lapDurationSec),
+    )
+    .sort((a, b) => a.lap - b.lap);
+
+  if (baseClean.length === 0) {
+    return {
+      cleanLaps: [],
+      cleanLapCount: 0,
+      cleanStartLap: null,
+      cleanEndLap: null,
+      avgLapSec: null,
+      slopeSecPerLap: null,
+      interceptSec: null,
+    };
+  }
+
+  let stableClean = baseClean;
+  if (baseClean.length >= 3) {
+    const stintMed = median(baseClean.map((l) => l.lapDurationSec!));
+    if (stintMed !== null && stintMed > 0) {
+      stableClean = baseClean.filter((l) => l.lapDurationSec! <= stintMed * 1.07);
+    }
+  }
+
+  const startBound = range?.startLap ?? -Infinity;
+  const endBound = range?.endLap ?? Infinity;
+  const filtered = stableClean.filter((l) => l.lap >= startBound && l.lap <= endBound);
+
+  if (filtered.length === 0) {
+    return {
+      cleanLaps: stableClean.map((l) => l.lap),
+      cleanLapCount: 0,
+      cleanStartLap: null,
+      cleanEndLap: null,
+      avgLapSec: null,
+      slopeSecPerLap: null,
+      interceptSec: null,
+    };
+  }
+
+  const cleanStartLap = filtered[0]!.lap;
+  const cleanEndLap = filtered[filtered.length - 1]!.lap;
+  const ys = filtered.map((l) => l.lapDurationSec!);
+  const avgLapSec = mean(ys);
+
+  let slopeSecPerLap: number | null = null;
+  let interceptSec: number | null = null;
+  if (filtered.length >= 2) {
+    const xs = filtered.map((l) => l.lap - cleanStartLap);
+    const reg = linearRegression(xs, ys);
+    if (reg) {
+      slopeSecPerLap = reg.slope;
+      interceptSec = reg.intercept;
+    }
+  }
+
+  return {
+    cleanLaps: stableClean.map((l) => l.lap),
+    cleanLapCount: filtered.length,
+    cleanStartLap,
+    cleanEndLap,
+    avgLapSec,
+    slopeSecPerLap,
+    interceptSec,
+  };
 }
 
 export interface RaceDriverPit {
@@ -635,15 +736,6 @@ export function analyzeRaceSession(
         ? gridPosition - position
         : null;
 
-    const stints: RaceDriverStint[] = drvStints.map((st) => ({
-      stintNumber: st.stintNumber,
-      compound: (st.compound ?? "UNKNOWN").toUpperCase(),
-      lapStart: st.lapStart,
-      lapEnd: st.lapEnd,
-      laps: Math.max(1, st.lapEnd - st.lapStart + 1),
-      tyreAgeAtStart: st.tyreAgeAtStart ?? 0,
-    }));
-
     const pits: RaceDriverPit[] = drvPits.map((p, idx) => {
       const beforeStint = findStintForLap(drvStints, p.lapNumber);
       const afterStint =
@@ -716,6 +808,24 @@ export function analyzeRaceSession(
         isCleanRacingLap,
       });
     }
+
+    const stints: RaceDriverStint[] = drvStints.map((st) => {
+      const reg = computeRaceStintRegression(lapPoints, st.stintNumber);
+      return {
+        stintNumber: st.stintNumber,
+        compound: (st.compound ?? "UNKNOWN").toUpperCase(),
+        lapStart: st.lapStart,
+        lapEnd: st.lapEnd,
+        laps: Math.max(1, st.lapEnd - st.lapStart + 1),
+        tyreAgeAtStart: st.tyreAgeAtStart ?? 0,
+        cleanLapCount: reg.cleanLapCount,
+        cleanStartLap: reg.cleanStartLap,
+        cleanEndLap: reg.cleanEndLap,
+        avgLapSec: reg.avgLapSec,
+        slopeSecPerLap: reg.slopeSecPerLap,
+        interceptSec: reg.interceptSec,
+      };
+    });
 
     const rawFast = rawFastestByDrv.get(dn) ?? null;
     const fastestLap: RaceDriverFastestLap | null =

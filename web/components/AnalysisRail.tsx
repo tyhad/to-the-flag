@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type Dispatch, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode } from "react";
 import type { OddsResult } from "../../engine/odds";
 import type { SeasonState } from "../../engine";
 import { FORM_WEIGHT_DEFAULT } from "../config";
+import { tabDirection, useViewReveal } from "../motion";
 import { useOdds } from "../useOdds";
 import { useRaceForecast } from "../useRaceForecast";
 import type { GridControls } from "../useGrid";
@@ -30,10 +31,16 @@ const TABS: readonly TabItem<AnalysisTab>[] = [
 ];
 
 function AnalysisFrame({ tab, onTab, children }: { tab: AnalysisTab; onTab: (tab: AnalysisTab) => void; children: ReactNode }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const prevIdx = useRef(0);
+  const curIdx = TABS.findIndex((t) => t.id === tab);
+  useViewReveal(panelRef, tab, tabDirection(prevIdx.current, curIdx));
+  prevIdx.current = curIdx;
+
   return (
-    <aside aria-label="Title analysis" className="flex min-h-0 scroll-p-3 flex-col gap-3 overflow-y-auto rounded-panel bg-s1 p-4">
+    <aside aria-label="Title analysis" className="flex min-h-0 flex-1 scroll-p-3 flex-col gap-3 overflow-y-auto rounded-panel bg-s1 p-4">
       <Tabs label="Analysis type" idPrefix="analysis" items={TABS} selected={tab} onSelect={onTab} />
-      <div role="tabpanel" id={panelId("analysis", tab)} aria-labelledby={tabId("analysis", tab)}>
+      <div ref={panelRef} role="tabpanel" id={panelId("analysis", tab)} aria-labelledby={tabId("analysis", tab)}>
         {children}
       </div>
     </aside>

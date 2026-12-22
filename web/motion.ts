@@ -3,6 +3,17 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 /** DESIGN.md section 7: rows swap in about 250 ms, numbers tween in about 300 ms. */
 export const SWAP_MS = 250;
 export const TWEEN_MS = 300;
+export const PANEL_MS = 240;
+export const VIEW_MS = 180;
+export const LAYOUT_FLIP_MS = 260;
+export const EASING_OUT_EXPO = "cubic-bezier(0.16, 1, 0.3, 1)";
+export const EASING_TIMING = "cubic-bezier(0.2, 0, 0, 1)";
+
+/** Directional hint for tab/view transitions: 1 = forward (right), -1 = back (left), 0 = neutral. */
+export function tabDirection(prevIndex: number, nextIndex: number): -1 | 0 | 1 {
+  if (prevIndex < 0 || nextIndex < 0 || prevIndex === nextIndex) return 0;
+  return nextIndex > prevIndex ? 1 : -1;
+}
 
 /** Read at the moment an animation would start, so a changed OS setting applies at once. */
 export function prefersReducedMotion(): boolean {
@@ -38,6 +49,93 @@ export function useFlip(listRef: RefObject<HTMLElement | null>): void {
     }
     previous.current = next;
   });
+}
+
+/**
+ * 2D FLIP transition for layout-reordering cards (such as swappable charts in Weekend -> Race).
+ * Measures `getBoundingClientRect()` of `[data-flip-id]` descendants and animates transform + scale
+ * whenever `triggerKey` changes. Never animates on initial mount or with reduced motion.
+ */
+export function useLayoutFlip(containerRef: RefObject<HTMLElement | null>, triggerKey: string | number): void {
+  const prevRects = useRef(new Map<string, DOMRect>());
+  const prevTrigger = useRef<string | number>(triggerKey);
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const nodes = Array.from(container.querySelectorAll<HTMLElement>("[data-flip-id]"));
+    const nextRects = new Map<string, DOMRect>();
+    for (const node of nodes) {
+      const id = node.dataset.flipId;
+      if (id) nextRects.set(id, node.getBoundingClientRect());
+    }
+
+    const changed = prevTrigger.current !== triggerKey;
+    if (changed && !prefersReducedMotion()) {
+      for (const node of nodes) {
+        const id = node.dataset.flipId;
+        if (!id || typeof node.animate !== "function") continue;
+        const before = prevRects.current.get(id);
+        const after = nextRects.get(id);
+        if (!before || !after || after.width <= 0 || after.height <= 0) continue;
+
+        const dx = before.left - after.left;
+        const dy = before.top - after.top;
+        const sx = before.width / after.width;
+        const sy = before.height / after.height;
+        if (
+          Math.abs(dx) < 1 &&
+          Math.abs(dy) < 1 &&
+          Math.abs(sx - 1) < 0.01 &&
+          Math.abs(sy - 1) < 0.01
+        ) {
+          continue;
+        }
+
+        for (const anim of node.getAnimations?.() ?? []) anim.cancel();
+        node.animate(
+          [
+            { transformOrigin: "top left", transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+            { transformOrigin: "top left", transform: "translate(0, 0) scale(1, 1)" },
+          ],
+          { duration: LAYOUT_FLIP_MS, easing: EASING_OUT_EXPO },
+        );
+      }
+    }
+
+    prevRects.current = nextRects;
+    prevTrigger.current = triggerKey;
+  }, [containerRef, triggerKey]);
+}
+
+/**
+ * Directional arrival animation when switching tabs or workspaces.
+ * Skips initial mount so the page never runs an entrance animation on load.
+ */
+export function useViewReveal(
+  ref: RefObject<HTMLElement | null>,
+  activeKey: string,
+  direction: -1 | 0 | 1 = 0,
+): void {
+  const prevKey = useRef(activeKey);
+
+  useLayoutEffect(() => {
+    if (prevKey.current === activeKey) return;
+    prevKey.current = activeKey;
+    const node = ref.current;
+    if (!node || prefersReducedMotion() || typeof node.animate !== "function") return;
+
+    const offsetX = direction === 0 ? 0 : direction * 10;
+    const offsetY = direction === 0 ? 4 : 0;
+    for (const anim of node.getAnimations?.() ?? []) anim.cancel();
+    node.animate(
+      [
+        { opacity: 0, transform: `translate(${offsetX}px, ${offsetY}px)` },
+        { opacity: 1, transform: "translate(0, 0)" },
+      ],
+      { duration: VIEW_MS, easing: EASING_OUT_EXPO },
+    );
+  }, [ref, activeKey, direction]);
 }
 
 /**

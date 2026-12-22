@@ -1,6 +1,7 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { OddsResult } from "../../engine/odds";
 import type { SeasonState } from "../../engine";
+import { useViewReveal } from "../motion";
 import type { TowerTab } from "../viewModel/tower";
 import { useHealth } from "../useHealth";
 import { useAccess } from "../useAccess";
@@ -55,14 +56,6 @@ function Frame({
   const [showSessions, setShowSessions] = useState(true);
   const [showAnalysis, setShowAnalysis] = useState(true);
   const hasNotice = Boolean(notice || newDataNotice);
-  const gridCols =
-    showSessions && showAnalysis
-      ? "grid-cols-[320px_minmax(0,1fr)_360px]"
-      : showSessions
-        ? "grid-cols-[320px_minmax(0,1fr)]"
-        : showAnalysis
-          ? "grid-cols-[minmax(0,1fr)_360px]"
-          : "grid-cols-[minmax(0,1fr)]";
 
   return (
     <>
@@ -72,28 +65,56 @@ function Frame({
       >
         Skip to standings
       </a>
-      <div
-        className={`grid h-full ${gridCols} gap-3 p-3 ${
-          hasNotice ? "grid-rows-[auto_auto_minmax(0,1fr)_auto]" : "grid-rows-[auto_minmax(0,1fr)_auto]"
-        }`}
-      >
+      <div className="flex h-full flex-col gap-3 p-3">
         <Header
           health={health}
           phase={phase}
           liveToggle={liveToggle}
           appMode={appMode}
-          leftToggle={{ open: showSessions, onToggle: () => setShowSessions((v) => !v) }}
-          rightToggle={{ open: showAnalysis, onToggle: () => setShowAnalysis((v) => !v) }}
+          leftToggle={{ open: showSessions, onToggle: () => setShowSessions((v) => !v), label: "Sessions" }}
+          rightToggle={{ open: showAnalysis, onToggle: () => setShowAnalysis((v) => !v), label: "Analysis" }}
         />
         {hasNotice ? (
-          <div className="col-span-full flex flex-col gap-2">
+          <div className="flex shrink-0 flex-col gap-2">
             {notice ? <DataNoticeBanner notice={notice} /> : null}
             {newDataNotice}
           </div>
         ) : null}
-        {showSessions ? sessions : null}
-        {standings}
-        {showAnalysis ? analysis : null}
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <div
+            aria-hidden={!showSessions || undefined}
+            inert={!showSessions || undefined}
+            className={`flex min-h-0 shrink-0 overflow-hidden transition-[width,margin-right,opacity] duration-[240ms] ease-[var(--ease-out-expo)] ${
+              showSessions ? "mr-3 w-[320px] opacity-100" : "pointer-events-none mr-0 w-0 opacity-0"
+            }`}
+          >
+            <div
+              className={`flex h-full w-[320px] shrink-0 flex-col transition-transform duration-[240ms] ease-[var(--ease-out-expo)] ${
+                showSessions ? "translate-x-0" : "-translate-x-4"
+              }`}
+            >
+              {sessions}
+            </div>
+          </div>
+
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">{standings}</div>
+
+          <div
+            aria-hidden={!showAnalysis || undefined}
+            inert={!showAnalysis || undefined}
+            className={`flex min-h-0 shrink-0 overflow-hidden transition-[width,margin-left,opacity] duration-[240ms] ease-[var(--ease-out-expo)] ${
+              showAnalysis ? "ml-3 w-[360px] opacity-100" : "pointer-events-none ml-0 w-0 opacity-0"
+            }`}
+          >
+            <div
+              className={`flex h-full w-[360px] shrink-0 flex-col transition-transform duration-[240ms] ease-[var(--ease-out-expo)] ${
+                showAnalysis ? "translate-x-0" : "translate-x-4"
+              }`}
+            >
+              {analysis}
+            </div>
+          </div>
+        </div>
         {strip}
       </div>
     </>
@@ -210,6 +231,9 @@ export function AppShell() {
   const health = useHealth();
   const [season, reloadSeason] = useSeason();
   const [mode, setMode] = useState<AppMode>(initialAppMode);
+  const [showRounds, setShowRounds] = useState(true);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  useViewReveal(workspaceRef, mode, mode === "weekend" ? 1 : -1);
 
   const handleModeChange = (next: AppMode) => {
     setMode(next);
@@ -225,43 +249,44 @@ export function AppShell() {
 
   if (mode === "weekend") {
     return (
-      <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)] gap-3 p-3">
+      <div ref={workspaceRef} className="flex h-full flex-col gap-3 p-3">
         <Header
           health={health}
           phase={season.status === "ready" ? seasonPhase(season.state) : "running"}
           appMode={appMode}
+          leftToggle={{ open: showRounds, onToggle: () => setShowRounds((v) => !v), label: "Rounds" }}
         />
-        <WeekendShell />
+        <WeekendShell showRounds={showRounds} />
       </div>
     );
   }
 
-  if (season.status === "ready") {
-    return (
-      <Loaded
-        health={health}
-        season={season}
-        state={season.state}
-        reloadSeason={reloadSeason}
-        appMode={appMode}
-      />
-    );
-  }
-
   return (
-    <Frame
-      health={health}
-      appMode={appMode}
-      sessions={
-        <SessionsPlaceholder
-          title={season.status === "loading" ? "Loading sessions" : "Sessions not loaded"}
-          message={season.status === "error" ? loadMessage(season) : null}
+    <div ref={workspaceRef} className="h-full">
+      {season.status === "ready" ? (
+        <Loaded
+          health={health}
+          season={season}
+          state={season.state}
+          reloadSeason={reloadSeason}
+          appMode={appMode}
         />
-      }
-      standings={<StandingsPanel season={season} />}
-      analysis={<AnalysisPlaceholder />}
-      strip={<ScenarioStripPlaceholder />}
-      notice={null}
-    />
+      ) : (
+        <Frame
+          health={health}
+          appMode={appMode}
+          sessions={
+            <SessionsPlaceholder
+              title={season.status === "loading" ? "Loading sessions" : "Sessions not loaded"}
+              message={season.status === "error" ? loadMessage(season) : null}
+            />
+          }
+          standings={<StandingsPanel season={season} />}
+          analysis={<AnalysisPlaceholder />}
+          strip={<ScenarioStripPlaceholder />}
+          notice={null}
+        />
+      )}
+    </div>
   );
 }

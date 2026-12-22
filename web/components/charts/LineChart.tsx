@@ -1,9 +1,13 @@
-import { useMemo, useRef, useState, type MouseEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import {
   buildLineSeriesGeometry,
   findLineHoverSnapshot,
+  invertLinearScale,
+  linearScale,
+  snapDragRange,
   type ChartBandInput,
   type ChartReferenceLineInput,
+  type LineDraggableSegmentInput,
   type LineSeriesInput,
 } from "../../viewModel/chart";
 
@@ -12,6 +16,8 @@ interface LineChartProps {
   series: readonly LineSeriesInput[];
   bands?: readonly ChartBandInput[];
   referenceLines?: readonly ChartReferenceLineInput[];
+  draggableSegments?: readonly LineDraggableSegmentInput[];
+  onChangeSegmentRange?: (id: string, startX: number, endX: number) => void;
   width?: number;
   height?: number;
   formatX?: (v: number) => string;
@@ -33,6 +39,8 @@ export function LineChart({
   series,
   bands = [],
   referenceLines = [],
+  draggableSegments = [],
+  onChangeSegmentRange,
   width = 640,
   height = 240,
   formatX = (v) => String(Math.round(v)),
@@ -50,6 +58,11 @@ export function LineChart({
 }: LineChartProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [hoverSvgX, setHoverSvgX] = useState<number | null>(null);
+  const [dragState, setDragState] = useState<{
+    id: string;
+    which: "start" | "end";
+    pointerId: number;
+  } | null>(null);
 
   const topPadding = bands.length > 0 ? 22 : 14;
   const geo = useMemo(
@@ -72,23 +85,132 @@ export function LineChart({
     [series, bands, referenceLines, width, height, topPadding, invertY, xDomain, yDomain, xTickCount, yTickCount],
   );
 
-  const hover = useMemo(
+  const xScaleFn = useMemo(
+    () => linearScale(geo.xDomainResolved, [geo.plot.x, geo.plot.x + geo.plot.width]),
+    [geo.xDomainResolved, geo.plot.x, geo.plot.width],
+  );
+  const yScaleFn = useMemo(
     () =>
-      interactive && hoverSvgX !== null
-        ? findLineHoverSnapshot(geo, hoverSvgX, width, { sortAscending: !sortTooltipDescending })
-        : null,
-    [interactive, hoverSvgX, geo, width, sortTooltipDescending],
+      geo.invertY
+        ? linearScale(geo.yDomainResolved, [geo.plot.y, geo.plot.y + geo.plot.height])
+        : linearScale(geo.yDomainResolved, [geo.plot.y + geo.plot.height, geo.plot.y]),
+    [geo.invertY, geo.yDomainResolved, geo.plot.y, geo.plot.height],
   );
 
-  function handleMouseMove(e: MouseEvent<SVGSVGElement>) {
-    if (!interactive || !svgRef.current) return;
+  const mappedSegments = useMemo(
+    () =>
+      draggableSegments.map((seg) => ({
+        ...seg,
+        x1: xScaleFn(seg.startX),
+        y1: yScaleFn(seg.startY),
+        x2: xScaleFn(seg.endX),
+        y2: yScaleFn(seg.endY),
+      })),
+    [draggableSegments, xScaleFn, yScaleFn],
+  );
+
+  const activeDragSegment = dragState
+    ? mappedSegments.find((s) => s.id === dragState.id) ?? null
+    : null;
+
+  const hover = useMemo(
+    () =>
+      interactive && !dragState && hoverSvgX !== null
+        ? findLineHoverSnapshot(geo, hoverSvgX, width, { sortAscending: !sortTooltipDescending })
+        : null,
+    [interactive, dragState, hoverSvgX, geo, width, sortTooltipDescending],
+  );
+
+  function clientXToSvgX(clientX: number): number | null {
+    if (!svgRef.current) return null;
     const rect = svgRef.current.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    setHoverSvgX(((e.clientX - rect.left) / rect.width) * width);
+    if (rect.width <= 0) return null;
+    return ((clientX - rect.left) / rect.width) * width;
+  }
+
+  function handleMouseMove(e: MouseEvent<SVGSVGElement>) {
+    if (!interactive || dragState) return;
+    const svgX = clientXToSvgX(e.clientX);
+    if (svgX !== null) setHoverSvgX(svgX);
   }
 
   function handleMouseLeave() {
+    if (!dragState) setHoverSvgX(null);
+  }
+
+  function handleHandlePointerDown(
+    e: PointerEvent<SVGGElement>,
+    id: string,
+    which: "start" | "end",
+  ) {
+    if (!onChangeSegmentRange) return;
+    e.stopPropagation();
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
     setHoverSvgX(null);
+    setDragState({ id, which, pointerId: e.pointerId });
+  }
+
+  function handleHandlePointerMove(
+    e: PointerEvent<SVGGElement>,
+    seg: LineDraggableSegmentInput,
+    which: "start" | "end",
+  ) {
+    if (!dragState || !onChangeSegmentRange) return;
+    if (dragState.id !== seg.id || dragState.which !== which || dragState.pointerId !== e.pointerId) {
+      return;
+    }
+    e.stopPropagation();
+    const svgX = clientXToSvgX(e.clientX);
+    if (svgX === null) return;
+    const targetX = invertLinearScale(svgX, geo.xDomainResolved, [geo.plot.x, geo.plot.x + geo.plot.width]);
+    const [nextStart, nextEnd] = snapDragRange(seg.validXs, seg.startX, seg.endX, which, targetX);
+    if (nextStart !== seg.startX || nextEnd !== seg.endX) {
+      onChangeSegmentRange(seg.id, nextStart, nextEnd);
+    }
+  }
+
+  function handleHandlePointerUp(e: PointerEvent<SVGGElement>) {
+    if (dragState && dragState.pointerId === e.pointerId) {
+      e.stopPropagation();
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      setDragState(null);
+    }
+  }
+
+  function handleHandleKeyDown(
+    e: KeyboardEvent<SVGGElement>,
+    seg: LineDraggableSegmentInput,
+    which: "start" | "end",
+  ) {
+    if (!onChangeSegmentRange) return;
+    const sorted = [...new Set(seg.validXs)].sort((a, b) => a - b);
+    if (sorted.length < 2) return;
+    const current = which === "start" ? seg.startX : seg.endX;
+    const idx = sorted.indexOf(current);
+    if (idx === -1) return;
+
+    let nextVal: number | null = null;
+    if (e.key === "ArrowLeft") {
+      if (idx > 0) nextVal = sorted[idx - 1]!;
+    } else if (e.key === "ArrowRight") {
+      if (idx < sorted.length - 1) nextVal = sorted[idx + 1]!;
+    } else if (e.key === "Home") {
+      nextVal = which === "start" ? sorted[0]! : sorted[sorted.indexOf(seg.startX) + 1] ?? null;
+    } else if (e.key === "End") {
+      nextVal = which === "end" ? sorted[sorted.length - 1]! : sorted[sorted.indexOf(seg.endX) - 1] ?? null;
+    } else {
+      return;
+    }
+
+    if (nextVal === null) return;
+    e.preventDefault();
+    const [nextStart, nextEnd] = snapDragRange(seg.validXs, seg.startX, seg.endX, which, nextVal);
+    if (nextStart !== seg.startX || nextEnd !== seg.endX) {
+      onChangeSegmentRange(seg.id, nextStart, nextEnd);
+    }
   }
 
   const xLabelFormatter = formatHoverX ?? formatX;
@@ -96,6 +218,7 @@ export function LineChart({
   const refRows = hover ? hover.rows.filter((r) => r.isReference) : [];
   const visibleRows = driverRows.slice(0, maxTooltipRows);
   const hiddenCount = Math.max(0, driverRows.length - visibleRows.length);
+  const legendSeries = series.filter((s) => !s.hideFromLegend);
 
   return (
     <div className="flex flex-col gap-2">
@@ -204,16 +327,16 @@ export function LineChart({
               <polyline
                 fill="none"
                 stroke={s.color}
-                strokeWidth={s.isReference ? 1.5 : 2}
+                strokeWidth={s.strokeWidth ?? (s.isReference ? 1.5 : 2)}
                 strokeDasharray={s.isReference ? "6 4" : s.dashed ? "5 3" : undefined}
-                strokeOpacity={s.isReference ? 0.85 : 1}
+                strokeOpacity={s.strokeOpacity ?? (s.isReference ? 0.85 : 1)}
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 points={s.polylinePoints}
               >
                 <title>{s.label}</title>
               </polyline>
-              {showDots && !s.isReference
+              {showDots && !s.isReference && !s.hideFromHover
                 ? s.circles.map((c, idx) => (
                     <circle key={idx} cx={c.cx} cy={c.cy} r={2.5} fill={s.color}>
                       <title>{c.title ?? `${s.label}: (${formatX(c.x)}, ${formatY(c.y)})`}</title>
@@ -222,6 +345,99 @@ export function LineChart({
                 : null}
             </g>
           ))}
+
+          {mappedSegments.map((seg) => {
+            const isDraggingSeg = dragState?.id === seg.id;
+            const validSorted = [...new Set(seg.validXs)].sort((a, b) => a - b);
+            const minX = validSorted[0] ?? seg.startX;
+            const maxX = validSorted[validSorted.length - 1] ?? seg.endX;
+            return (
+              <g key={`seg-${seg.id}`}>
+                <line
+                  x1={seg.x1}
+                  y1={seg.y1}
+                  x2={seg.x2}
+                  y2={seg.y2}
+                  stroke={seg.color}
+                  strokeWidth={isDraggingSeg ? 3 : 2.4}
+                  strokeDasharray={seg.dashed ? "5 3" : undefined}
+                  strokeLinecap="round"
+                >
+                  <title>{seg.liveReadout ?? seg.label}</title>
+                </line>
+                {onChangeSegmentRange ? (
+                  <>
+                    <g
+                      role="slider"
+                      tabIndex={0}
+                      aria-label={`${seg.label} regression start lap`}
+                      aria-valuemin={minX}
+                      aria-valuemax={Math.max(minX, seg.endX - 1)}
+                      aria-valuenow={seg.startX}
+                      className="cursor-ew-resize"
+                      style={{ touchAction: "none" }}
+                      onPointerDown={(e) => handleHandlePointerDown(e, seg.id, "start")}
+                      onPointerMove={(e) => handleHandlePointerMove(e, seg, "start")}
+                      onPointerUp={handleHandlePointerUp}
+                      onPointerCancel={handleHandlePointerUp}
+                      onKeyDown={(e) => handleHandleKeyDown(e, seg, "start")}
+                    >
+                      <circle cx={seg.x1} cy={seg.y1} r={9} fill="transparent" />
+                      <circle
+                        cx={seg.x1}
+                        cy={seg.y1}
+                        r={isDraggingSeg && dragState?.which === "start" ? 5.5 : 4.5}
+                        fill={seg.color}
+                        stroke={
+                          seg.isEdited || (isDraggingSeg && dragState?.which === "start")
+                            ? "var(--color-accent-hover)"
+                            : "var(--color-s0)"
+                        }
+                        strokeWidth={
+                          seg.isEdited || (isDraggingSeg && dragState?.which === "start") ? 2.2 : 1.5
+                        }
+                      >
+                        <title>{`Drag start (${seg.label}: ${formatX(seg.startX)})`}</title>
+                      </circle>
+                    </g>
+                    <g
+                      role="slider"
+                      tabIndex={0}
+                      aria-label={`${seg.label} regression end lap`}
+                      aria-valuemin={Math.min(maxX, seg.startX + 1)}
+                      aria-valuemax={maxX}
+                      aria-valuenow={seg.endX}
+                      className="cursor-ew-resize"
+                      style={{ touchAction: "none" }}
+                      onPointerDown={(e) => handleHandlePointerDown(e, seg.id, "end")}
+                      onPointerMove={(e) => handleHandlePointerMove(e, seg, "end")}
+                      onPointerUp={handleHandlePointerUp}
+                      onPointerCancel={handleHandlePointerUp}
+                      onKeyDown={(e) => handleHandleKeyDown(e, seg, "end")}
+                    >
+                      <circle cx={seg.x2} cy={seg.y2} r={9} fill="transparent" />
+                      <circle
+                        cx={seg.x2}
+                        cy={seg.y2}
+                        r={isDraggingSeg && dragState?.which === "end" ? 5.5 : 4.5}
+                        fill={seg.color}
+                        stroke={
+                          seg.isEdited || (isDraggingSeg && dragState?.which === "end")
+                            ? "var(--color-accent-hover)"
+                            : "var(--color-s0)"
+                        }
+                        strokeWidth={
+                          seg.isEdited || (isDraggingSeg && dragState?.which === "end") ? 2.2 : 1.5
+                        }
+                      >
+                        <title>{`Drag end (${seg.label}: ${formatX(seg.endX)})`}</title>
+                      </circle>
+                    </g>
+                  </>
+                ) : null}
+              </g>
+            );
+          })}
 
           {hover ? (
             <g pointerEvents="none">
@@ -261,6 +477,12 @@ export function LineChart({
             </g>
           ) : null}
         </svg>
+
+        {activeDragSegment?.liveReadout ? (
+          <div className="pointer-events-none absolute top-2 left-1/2 z-20 -translate-x-1/2 rounded-control border border-accent bg-s0/95 px-3 py-1.5 text-[13px] font-medium tabular-nums text-text">
+            {activeDragSegment.liveReadout}
+          </div>
+        ) : null}
 
         {hover && (visibleRows.length > 0 || refRows.length > 0) ? (
           <div
@@ -355,9 +577,9 @@ export function LineChart({
         ) : null}
       </div>
 
-      {series.length > 0 ? (
-        <div className="flex flex-wrap gap-3 text-xs text-text-2">
-          {series.map((s) => (
+      {legendSeries.length > 0 ? (
+        <div className="flex flex-wrap gap-3 text-[13px] text-text-2">
+          {legendSeries.map((s) => (
             <span key={s.id} className="inline-flex items-center gap-1.5">
               <svg width={18} height={8} aria-hidden="true" className="shrink-0">
                 <line

@@ -12,6 +12,7 @@ export interface AppModeControl {
 export interface PanelToggle {
   open: boolean;
   onToggle: () => void;
+  label?: string;
 }
 
 export interface LiveToggleControl {
@@ -21,7 +22,7 @@ export interface LiveToggleControl {
   onToggle: () => void;
 }
 
-const TOGGLE_BASE = "type-label inline-flex h-8 items-center gap-1.5 rounded-control border px-2.5";
+const TOGGLE_BASE = "type-label inline-flex h-8 items-center gap-1.5 rounded-control border px-2.5 transition-colors duration-150";
 const toggleClass = (open: boolean) =>
   `${TOGGLE_BASE} ${open ? "border-accent bg-s2 text-text" : "border-line text-text-2 hover:border-accent-hover"}`;
 
@@ -73,12 +74,16 @@ export function Header({
           <button
             type="button"
             aria-expanded={leftToggle.open}
-            aria-label={leftToggle.open ? "Hide sessions panel" : "Show sessions panel"}
+            aria-label={
+              leftToggle.open
+                ? `Hide ${(leftToggle.label ?? "sessions").toLowerCase()} panel`
+                : `Show ${(leftToggle.label ?? "sessions").toLowerCase()} panel`
+            }
             onClick={leftToggle.onToggle}
             className={toggleClass(leftToggle.open)}
           >
             <PanelLeftIcon />
-            <span>Sessions</span>
+            <span>{leftToggle.label ?? "Sessions"}</span>
           </button>
         ) : null}
         <h1 className="type-heading text-text">To the Flag</h1>
@@ -99,7 +104,7 @@ export function Header({
                 type="button"
                 aria-pressed={appMode.mode === item.id}
                 onClick={() => appMode.onChange(item.id)}
-                className={`type-label h-7 rounded px-2.5 ${
+                className={`type-label h-7 rounded px-2.5 transition-colors duration-150 ${
                   appMode.mode === item.id
                     ? "bg-accent-fill text-text"
                     : "text-text-2 hover:text-text"
@@ -131,11 +136,15 @@ export function Header({
           <button
             type="button"
             aria-expanded={rightToggle.open}
-            aria-label={rightToggle.open ? "Hide analysis panel" : "Show analysis panel"}
+            aria-label={
+              rightToggle.open
+                ? `Hide ${(rightToggle.label ?? "analysis").toLowerCase()} panel`
+                : `Show ${(rightToggle.label ?? "analysis").toLowerCase()} panel`
+            }
             onClick={rightToggle.onToggle}
             className={toggleClass(rightToggle.open)}
           >
-            <span>Analysis</span>
+            <span>{rightToggle.label ?? "Analysis"}</span>
             <PanelRightIcon />
           </button>
         ) : null}

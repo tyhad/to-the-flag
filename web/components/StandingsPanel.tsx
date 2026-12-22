@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Scenario } from "../../engine";
+import { tabDirection, useViewReveal } from "../motion";
 import { loadMessage, type SeasonLoad } from "../viewModel/season";
 import { seasonPhase as phaseOf, standingsHint, standingsMessage, type SeasonPhase } from "../viewModel/seasonPhase";
 import { buildCompareRows, type CompareSide } from "../viewModel/compare";
@@ -51,6 +52,11 @@ export function StandingsPanel({
   const [internalTab, setInternalTab] = useState<TowerTab>("wdc");
   const tab = propTab ?? internalTab;
   const setTab = onTabChange ?? setInternalTab;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const prevIdx = useRef(0);
+  const curIdx = TABS.findIndex((t) => t.id === tab);
+  useViewReveal(panelRef, tab, tabDirection(prevIdx.current, curIdx));
+  prevIdx.current = curIdx;
   const state = season.status === "ready" ? season.state : undefined;
   const rows = useMemo(() => (state ? buildTowerRows(state, scenario, tab) : []), [state, scenario, tab]);
   const hasLocks = Object.keys(scenario?.locks ?? {}).length > 0;
@@ -69,7 +75,7 @@ export function StandingsPanel({
       id="standings"
       tabIndex={-1}
       aria-labelledby="standings-title"
-      className="flex min-h-0 flex-col gap-3 overflow-hidden rounded-panel bg-s1 p-4"
+      className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-panel bg-s1 p-4"
     >
       <div className="flex shrink-0 items-center justify-between gap-3">
         <h2 id="standings-title" className="type-title text-text">
@@ -78,6 +84,7 @@ export function StandingsPanel({
         <Tabs label="Standings type" idPrefix="standings" items={TABS} selected={tab} onSelect={setTab} />
       </div>
       <div
+        ref={panelRef}
         role="tabpanel"
         id={panelId("standings", tab)}
         aria-labelledby={tabId("standings", tab)}

@@ -28,12 +28,14 @@ export function useWeekend() {
   const [tab, setTab] = useState<WeekendTab>("practice");
   const [practiceSessionKey, setPracticeSessionKey] = useState<number | null>(null);
   const [raceSessionKey, setRaceSessionKey] = useState<number | null>(null);
+  const [compareStrategyOpen, setCompareStrategyOpen] = useState(false);
 
   const [index, setIndex] = useState<AsyncState<WeekendIndexResponse>>({ status: "loading", data: null, error: null });
   const [practice, setPractice] = useState<AsyncState<PracticeResponse>>(IDLE);
   const [qualifying, setQualifying] = useState<AsyncState<QualifyingResponse>>(IDLE);
   const [strategy, setStrategy] = useState<AsyncState<StrategyResponse>>(IDLE);
   const [race, setRace] = useState<AsyncState<RaceResponse>>(IDLE);
+  const [gpRace, setGpRace] = useState<AsyncState<RaceResponse>>(IDLE);
   const [seasonH2h, setSeasonH2h] = useState<AsyncState<SeasonH2hResponse>>(IDLE);
   const [seasonStandings, setSeasonStandings] = useState<AsyncState<SeasonStandingsResponse>>(IDLE);
 
@@ -133,9 +135,29 @@ export function useWeekend() {
     return () => controller.abort();
   }, [tab, qualiSession]);
 
-  // Fetch Strategy data on demand.
+  const gpRaceSession = useMemo(
+    () => selectedRound?.sessions.find((s) => s.sessionType === "Race") ?? null,
+    [selectedRound],
+  );
+
+  // Reset per-round derived states when switching rounds.
   useEffect(() => {
-    if (tab !== "strategy" || !selectedRound) return;
+    setStrategy(IDLE);
+    setGpRace(IDLE);
+  }, [selectedRound?.season, selectedRound?.round]);
+
+  // Fetch Strategy data on demand (Strategy tab or Race in-place comparison).
+  const needsStrategy =
+    selectedRound !== null && (tab === "strategy" || (tab === "race" && compareStrategyOpen));
+  useEffect(() => {
+    if (!needsStrategy || !selectedRound) return;
+    if (
+      strategy.status === "ready" &&
+      strategy.data?.season === selectedRound.season &&
+      strategy.data?.round === selectedRound.round
+    ) {
+      return;
+    }
     const controller = new AbortController();
     setStrategy({ status: "loading", data: null, error: null });
     fetch(`/api/weekend/round/${selectedRound.round}/strategy?season=${selectedRound.season}`, {
@@ -151,7 +173,7 @@ export function useWeekend() {
         setStrategy({ status: "error", data: null, error: err instanceof Error ? err.message : String(err) });
       });
     return () => controller.abort();
-  }, [tab, selectedRound]);
+  }, [needsStrategy, selectedRound, strategy.status, strategy.data?.season, strategy.data?.round]);
 
   // Fetch Race/Sprint analysis data on demand.
   useEffect(() => {
@@ -174,6 +196,35 @@ export function useWeekend() {
       });
     return () => controller.abort();
   }, [tab, raceSessionKey]);
+
+  // Fetch GP Race analysis when viewing Strategy tab so post-race comparison renders automatically.
+  useEffect(() => {
+    if (tab !== "strategy") return;
+    if (!gpRaceSession) {
+      setGpRace(IDLE);
+      return;
+    }
+    if (race.status === "ready" && race.data?.session.sessionKey === gpRaceSession.sessionKey) {
+      setGpRace(race);
+      return;
+    }
+    if (gpRace.status === "ready" && gpRace.data?.session.sessionKey === gpRaceSession.sessionKey) {
+      return;
+    }
+    const controller = new AbortController();
+    setGpRace({ status: "loading", data: null, error: null });
+    fetch(`/api/weekend/${gpRaceSession.sessionKey}/race`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as RaceResponse;
+      })
+      .then((data) => setGpRace({ status: "ready", data, error: null }))
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setGpRace({ status: "error", data: null, error: err instanceof Error ? err.message : String(err) });
+      });
+    return () => controller.abort();
+  }, [tab, gpRaceSession, race, gpRace.status, gpRace.data?.session.sessionKey]);
 
   const activeSeason = season ?? index.data?.selectedSeason ?? null;
 
@@ -214,6 +265,8 @@ export function useWeekend() {
     setRoundNoState(null);
     setPracticeSessionKey(null);
     setRaceSessionKey(null);
+    setStrategy(IDLE);
+    setGpRace(IDLE);
     setSeasonH2h(IDLE);
     setSeasonStandings(IDLE);
   }, []);
@@ -222,14 +275,25 @@ export function useWeekend() {
     setRoundNoState(nextRound);
   }, []);
 
+  const effectiveGpRace = useMemo(() => {
+    if (!gpRaceSession) return IDLE;
+    if (race.status === "ready" && race.data?.session.sessionKey === gpRaceSession.sessionKey) {
+      return race;
+    }
+    return gpRace;
+  }, [gpRaceSession, race, gpRace]);
+
   return {
     index,
     practice,
     qualifying,
     strategy,
     race,
+    gpRace: effectiveGpRace,
     seasonH2h,
     seasonStandings,
+    compareStrategyOpen,
+    setCompareStrategyOpen,
     selection: {
       season,
       activeSeason,

@@ -1,6 +1,8 @@
+import { useRef } from "react";
+import { tabDirection, useViewReveal } from "../../motion";
 import { useWeekend } from "../../useWeekend";
 import type { WeekendTab } from "../../viewModel/weekend";
-import { Tabs, type TabItem } from "../Tabs";
+import { Tabs, panelId, tabId, type TabItem } from "../Tabs";
 import { PracticePanel } from "./PracticePanel";
 import { QualifyingPanel } from "./QualifyingPanel";
 import { RacePanel } from "./RacePanel";
@@ -16,10 +18,27 @@ const WEEKEND_TABS: readonly TabItem<WeekendTab>[] = [
   { id: "season", label: "Season" },
 ];
 
-export function WeekendShell() {
+export function WeekendShell({ showRounds = true }: { showRounds?: boolean }) {
   const weekend = useWeekend();
-  const { index, practice, qualifying, strategy, race, seasonH2h, seasonStandings, selection } =
-    weekend;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const prevTabIndex = useRef<number>(0);
+  const {
+    index,
+    practice,
+    qualifying,
+    strategy,
+    race,
+    gpRace,
+    seasonH2h,
+    seasonStandings,
+    compareStrategyOpen,
+    setCompareStrategyOpen,
+    selection,
+  } = weekend;
+  const activeTabIndex = WEEKEND_TABS.findIndex((t) => t.id === selection.tab);
+  const dir = tabDirection(prevTabIndex.current, activeTabIndex);
+  useViewReveal(panelRef, selection.tab, dir);
+  prevTabIndex.current = activeTabIndex;
 
   if (index.status === "loading") {
     return (
@@ -53,17 +72,33 @@ export function WeekendShell() {
   const { activeSeason, selectedRound, tab, practiceSessionKey, raceSessionKey } = selection;
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[320px_minmax(0,1fr)]">
-      <SessionPicker
-        seasons={index.data.seasons}
-        selectedSeason={index.data.selectedSeason}
-        rounds={index.data.rounds}
-        selectedRound={selectedRound?.round ?? null}
-        onSeasonChange={weekend.setSeason}
-        onRoundChange={weekend.setRound}
-      />
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+      <div
+        aria-hidden={!showRounds || undefined}
+        inert={!showRounds || undefined}
+        className={`flex min-h-0 shrink-0 flex-col overflow-hidden transition-[width,max-height,margin,opacity] duration-[240ms] ease-[var(--ease-out-expo)] lg:h-full lg:max-h-none ${
+          showRounds
+            ? "mb-3 max-h-56 opacity-100 lg:mb-0 lg:mr-3 lg:w-[320px]"
+            : "pointer-events-none mb-0 max-h-0 opacity-0 lg:mr-0 lg:w-0"
+        }`}
+      >
+        <div
+          className={`flex h-full w-full shrink-0 flex-col transition-transform duration-[240ms] ease-[var(--ease-out-expo)] lg:w-[320px] ${
+            showRounds ? "translate-x-0" : "lg:-translate-x-4"
+          }`}
+        >
+          <SessionPicker
+            seasons={index.data.seasons}
+            selectedSeason={index.data.selectedSeason}
+            rounds={index.data.rounds}
+            selectedRound={selectedRound?.round ?? null}
+            onSeasonChange={weekend.setSeason}
+            onRoundChange={weekend.setRound}
+          />
+        </div>
+      </div>
 
-      <main className="flex min-h-0 min-w-0 flex-col gap-3 rounded-panel bg-s1 p-4">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-panel bg-s1 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
           <div>
             <h2 className="type-heading text-text">
@@ -94,7 +129,13 @@ export function WeekendShell() {
           />
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div
+          ref={panelRef}
+          role="tabpanel"
+          id={panelId("weekend", tab)}
+          aria-labelledby={tabId("weekend", tab)}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           {tab === "practice" ? (
             <PracticePanel
               round={selectedRound}
@@ -105,13 +146,22 @@ export function WeekendShell() {
           ) : tab === "qualifying" ? (
             <QualifyingPanel state={qualifying} />
           ) : tab === "strategy" ? (
-            <StrategyPanel state={strategy} />
+            <StrategyPanel
+              state={strategy}
+              gpRaceState={gpRace}
+              onOpenRaceTab={() => weekend.setTab("race")}
+            />
           ) : tab === "race" ? (
             <RacePanel
               round={selectedRound}
               selectedSessionKey={raceSessionKey}
               onSelectSession={weekend.setRaceSessionKey}
-              onCompareStrategy={() => weekend.setTab("strategy")}
+              strategyState={strategy}
+              showStrategyCompare={compareStrategyOpen}
+              onToggleStrategyCompare={(open) =>
+                setCompareStrategyOpen((prev) => (open !== undefined ? open : !prev))
+              }
+              onOpenStrategyTab={() => weekend.setTab("strategy")}
               state={race}
             />
           ) : (
