@@ -35,3 +35,7 @@ export const ODDS_BANDS: OddsBands = { green: 0.5, yellow: 0.1 };
 /** The form-weight slider moves in steps of this many percent, and starts at the default. */
 export const FORM_WEIGHT_STEP = 10;
 export const FORM_WEIGHT_DEFAULT = 100;
+
+/** The first two sentences of "Data and credits" (README). Shown in the "How this works" note of the odds panel. */
+export const UNOFFICIAL_NOTICE =
+  "To the Flag is an unofficial fan project. It is not affiliated with, endorsed or sponsored by Formula 1, the FIA, Formula One Licensing B.V. or any team.";

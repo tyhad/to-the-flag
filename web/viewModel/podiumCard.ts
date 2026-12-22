@@ -13,6 +13,7 @@ import {
   buildSkewedBadgeCommands,
   cardDimensions,
   exportPalette,
+  truncate,
   type DrawCommand,
   type ExportTheme,
 } from "./card";
@@ -154,10 +155,6 @@ const PAD_BOTTOM = 52;
 /** The step heights, as a share of the space there is. P1 is the tallest. */
 const HEIGHT_RATIO: Record<1 | 2 | 3, number> = { 1: 0.9, 2: 0.76, 3: 0.64 };
 const LEFT_TO_RIGHT: (1 | 2 | 3)[] = [2, 1, 3];
-
-function truncate(text: string, maxLength: number): string {
-  return text.length <= maxLength ? text : text.slice(0, maxLength - 1) + "…";
-}
 
 /** Where everything goes on the 4:5 (1080×1350) canvas. */
 export function layoutPodiumCard(view: PodiumCardView, theme: ExportTheme = "dark"): PodiumCardLayout {

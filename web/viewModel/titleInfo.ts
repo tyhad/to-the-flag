@@ -7,6 +7,7 @@
  * passed in.
  */
 
+import { resolveBrowserStorage, type SimpleStorage } from "./guards";
 import { nextRadioOption } from "./radio";
 
 export const TITLE_INFO_MODES = ["auto", "on", "off"] as const;
@@ -33,19 +34,11 @@ export const TITLE_INFO_OPTION_HINTS: Record<TitleInfoMode, string> = {
 };
 
 /** The part of `Storage` the choice needs, so tests can pass a fake one. */
-export interface TitleInfoStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
+export type TitleInfoStorage = SimpleStorage;
 
 /** The browser's localStorage, or undefined when there is none (server, tests) or it is blocked. */
 export function resolveTitleInfoStorage(): TitleInfoStorage | undefined {
-  try {
-    if (typeof window !== "undefined" && window.localStorage) return window.localStorage;
-  } catch {
-    // Reading `localStorage` itself can throw when storage is blocked.
-  }
-  return undefined;
+  return resolveBrowserStorage("local");
 }
 
 /** A stored or typed value as a mode; anything that is not one of the three gives the default. */

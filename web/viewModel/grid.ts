@@ -22,9 +22,7 @@ export interface GridInfo {
   differs: boolean;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+import { isRecord, resolveBrowserStorage, type SimpleStorage } from "./guards";
 
 function isCodes(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === "string");
@@ -203,19 +201,11 @@ export function gridReducer(state: GridState, message: GridMessage): GridState {
 export const GRID_NOTICE_STORAGE_KEY = "ttf_grid_notice_dismissed";
 
 /** The part of `Storage` that is needed, so tests can pass a fake one. */
-export interface GridNoticeStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
+export type GridNoticeStorage = SimpleStorage;
 
 /** The browser's localStorage, or undefined when there is none (server, tests) or it is blocked. */
 export function resolveGridNoticeStorage(): GridNoticeStorage | undefined {
-  try {
-    if (typeof window !== "undefined" && window.localStorage) return window.localStorage;
-  } catch {
-    // Reading `localStorage` itself can throw when storage is blocked.
-  }
-  return undefined;
+  return resolveBrowserStorage("local");
 }
 
 /** The remembered signature, or null. Missing, empty or unreadable storage gives null; never throws. */

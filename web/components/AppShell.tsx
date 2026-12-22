@@ -1,21 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import type { OddsResult } from "../../engine/odds";
 import type { SeasonState } from "../../engine";
 import { useViewReveal } from "../motion";
 import type { TowerTab } from "../viewModel/tower";
-import { canUndo } from "../viewModel/workspace";
-import { useHealth } from "../useHealth";
+import { canUndo, initialWorkspace, workspaceReducer } from "../viewModel/workspace";
+import {
+  readTitleInfo,
+  resolveTitleInfoStorage,
+  writeTitleInfo,
+  type TitleInfoMode,
+} from "../viewModel/titleInfo";
 import { useAccess } from "../useAccess";
 import { useGrid } from "../useGrid";
 import { useScenarioStore } from "../useScenarioStore";
 import { useSeason } from "../useSeason";
 import { useStrip } from "../useStrip";
-import { useTitleInfo } from "../useTitleInfo";
-import { useWorkspace } from "../useWorkspace";
 import { useFreshness } from "../useFreshness";
 import { useLiveMode } from "../useLiveMode";
 import { loadMessage, type SeasonLoad } from "../viewModel/season";
-import type { HealthState } from "../viewModel/health";
+import { parseHealthResponse, type HealthState } from "../viewModel/health";
 import { effectiveWorkspaceForLive, liveToggleLabel, liveToggleTone } from "../viewModel/liveMode";
 import { dataNotice, type DataNotice } from "../viewModel/dataNotice";
 import { DataNoticeBanner } from "./DataNoticeBanner";
@@ -128,7 +131,12 @@ function Loaded({
   reloadSeason: () => Promise<boolean>;
   appMode: AppModeControl;
 }) {
-  const [workspace, dispatch] = useWorkspace(state);
+  const [workspace, dispatch] = useReducer(
+    (current: ReturnType<typeof initialWorkspace>, message: Parameters<typeof workspaceReducer>[2]) =>
+      workspaceReducer(state, current, message),
+    state,
+    initialWorkspace,
+  );
   const store = useScenarioStore();
   const strip = useStrip(state, workspace, dispatch, store);
   const { compare } = strip;
@@ -137,7 +145,13 @@ function Loaded({
   // Which starting grid is in use. "Use OpenF1 grid" refreshes the season so the odds follow the change.
   const grid = useGrid(reloadSeason);
   // The "Title info" choice is shared by the table and the PNG card.
-  const [titleInfo, setTitleInfo] = useTitleInfo();
+  const [titleInfo, setTitleInfoState] = useState<TitleInfoMode>(() =>
+    readTitleInfo(resolveTitleInfoStorage()),
+  );
+  const setTitleInfo = useCallback((next: TitleInfoMode) => {
+    setTitleInfoState(next);
+    writeTitleInfo(next, resolveTitleInfoStorage());
+  }, []);
 
   // Latest WDC odds result from the "Likely?" tab — null until the tab is opened and odds arrive.
   const [oddsResult, setOddsResult] = useState<OddsResult | null>(null);
@@ -244,7 +258,20 @@ function initialAppMode(): AppMode {
 }
 
 export function AppShell() {
-  const health = useHealth();
+  const [health, setHealth] = useState<HealthState>({ status: "loading" });
+  useEffect(() => {
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const res = await fetch("/api/health", { signal: controller.signal });
+        const body: unknown = await res.json().catch(() => null);
+        setHealth(parseHealthResponse(res.ok, body));
+      } catch {
+        if (!controller.signal.aborted) setHealth({ status: "error", message: null });
+      }
+    })();
+    return () => controller.abort();
+  }, []);
   const [season, reloadSeason] = useSeason();
   const [mode, setMode] = useState<AppMode>(initialAppMode);
   const [everWeekend, setEverWeekend] = useState(mode === "weekend");

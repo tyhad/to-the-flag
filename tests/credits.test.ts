@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { UNOFFICIAL_NOTICE } from "../web/viewModel/credits";
+import { UNOFFICIAL_NOTICE } from "../web/config";
 
 const root = join(import.meta.dir, "..");
 // Line endings are not content: a Windows checkout (autocrlf) or a package installed with CRLF must give the same text.

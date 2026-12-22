@@ -5,7 +5,7 @@
  * The rows are the same as the overlay feed's (`GET /api/feed/grid`, `api/gridFeed.ts`), and a test keeps the two in
  * step. Nothing here carries a token, a path or a note.
  */
-import { teamCars, type SeasonState } from "../../engine";
+import { buildGridRows, type SeasonState } from "../../engine";
 import type { CardSize } from "./card";
 import { themeFilenameSuffix, type ExportTheme } from "./exportTheme";
 import type { GridSource } from "./grid";
@@ -31,21 +31,7 @@ export interface GridExportRow {
 
 /** The grid as rows, pole first: everyone on the grid, then the pit-lane starters in the order given. */
 export function buildGridExportRows(state: SeasonState, grid: ExportGrid): GridExportRow[] {
-  const names = new Map(state.drivers.map((d) => [d.code, d.name]));
-  const teams = new Map<string, string>();
-  for (const [team, codes] of teamCars(state)) for (const code of codes) teams.set(code, team);
-  const row = (code: string, position: number, pit: boolean): GridExportRow => ({
-    position,
-    driver: code,
-    name: names.get(code) ?? code,
-    team: teams.get(code) ?? "",
-    pit,
-    source: grid.source,
-  });
-  return [
-    ...grid.order.map((code, i) => row(code, i + 1, false)),
-    ...grid.pit.map((code, i) => row(code, grid.order.length + i + 1, true)),
-  ];
+  return buildGridRows(state, grid);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

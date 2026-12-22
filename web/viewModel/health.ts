@@ -13,9 +13,7 @@ export type HealthState =
 
 const DATA_STATUSES: readonly string[] = ["ok", "warn", "fail"];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+import { isRecord } from "./guards";
 
 /** Turn an `/api/health` response (HTTP ok flag plus parsed JSON body) into a header state. */
 export function parseHealthResponse(httpOk: boolean, body: unknown): HealthState {

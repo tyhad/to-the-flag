@@ -246,25 +246,26 @@ export function buildBrandLockupCommands(
   ];
 }
 
-/** Rounded mono context pill (e.g. "Season 2026 · Round 16") right-aligned at `rightX`, returning its width. */
-export function buildMonoPillCommands(
+interface PillOptions {
+  fill: string;
+  stroke?: string;
+  textColor: string;
+  fontSize?: number;
+  height?: number;
+  padX?: number;
+}
+
+function buildPillCommands(
   text: string,
   rightX: number,
   centerY: number,
-  opts: {
-    fill: string;
-    stroke?: string;
-    textColor: string;
-    fontSize?: number;
-    height?: number;
-    padX?: number;
-  },
+  opts: PillOptions & { skewed?: boolean },
 ): { commands: DrawCommand[]; width: number } {
   const fontSize = opts.fontSize ?? 14;
   const height = opts.height ?? 32;
   const padX = opts.padX ?? 14;
-  const estTextW = Math.ceil(text.length * fontSize * 0.61);
-  const width = estTextW + padX * 2;
+  const charWidth = opts.skewed ? 0.62 : 0.61;
+  const width = Math.ceil(text.length * fontSize * charWidth) + padX * 2;
   const rectX = rightX - width;
   const rectY = Math.round(centerY - height / 2);
   return {
@@ -279,14 +280,15 @@ export function buildMonoPillCommands(
         fill: opts.fill,
         stroke: opts.stroke,
         strokeWidth: opts.stroke ? 1 : undefined,
-        radius: 6,
+        radius: opts.skewed ? 3 : 6,
+        ...(opts.skewed ? { skewX: -10 } : {}),
       },
       {
         type: "text",
         text,
         x: rectX + width / 2,
         y: centerY,
-        font: `600 ${fontSize}px var(--ty-font-mono)`,
+        font: `${opts.skewed ? 700 : 600} ${fontSize}px var(--ty-font-mono)`,
         fill: opts.textColor,
         align: "center",
         baseline: "middle",
@@ -295,54 +297,24 @@ export function buildMonoPillCommands(
   };
 }
 
+/** Rounded mono context pill (e.g. "Season 2026 · Round 16") right-aligned at `rightX`, returning its width. */
+export function buildMonoPillCommands(
+  text: string,
+  rightX: number,
+  centerY: number,
+  opts: PillOptions,
+): { commands: DrawCommand[]; width: number } {
+  return buildPillCommands(text, rightX, centerY, opts);
+}
+
 /** Skewed (-10deg) Tyhad motorsport badge right-aligned to `rightX` and centered vertically at `centerY`. */
 export function buildSkewedBadgeCommands(
   text: string,
   rightX: number,
   centerY: number,
-  opts: {
-    fill: string;
-    stroke?: string;
-    textColor: string;
-    fontSize?: number;
-    height?: number;
-    padX?: number;
-  },
+  opts: PillOptions,
 ): { commands: DrawCommand[]; width: number } {
-  const fontSize = opts.fontSize ?? 14;
-  const height = opts.height ?? 32;
-  const padX = opts.padX ?? 14;
-  const estTextW = Math.ceil(text.length * fontSize * 0.62);
-  const width = estTextW + padX * 2;
-  const rectX = rightX - width;
-  const rectY = Math.round(centerY - height / 2);
-  return {
-    width,
-    commands: [
-      {
-        type: "rect",
-        x: rectX,
-        y: rectY,
-        width,
-        height,
-        fill: opts.fill,
-        stroke: opts.stroke,
-        strokeWidth: opts.stroke ? 1 : undefined,
-        radius: 3,
-        skewX: -10,
-      },
-      {
-        type: "text",
-        text,
-        x: rectX + width / 2,
-        y: centerY,
-        font: `700 ${fontSize}px var(--ty-font-mono)`,
-        fill: opts.textColor,
-        align: "center",
-        baseline: "middle",
-      },
-    ],
-  };
+  return buildPillCommands(text, rightX, centerY, { ...opts, skewed: true });
 }
 
 /** The credit line at the bottom of every card: a quiet lead-in and a brighter name. */
@@ -468,7 +440,7 @@ export type DrawCommand =
       fillRule?: "nonzero" | "evenodd";
     };
 
-function truncate(text: string, maxLength: number): string {
+export function truncate(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
   return text.slice(0, maxLength - 1) + "…";
 }

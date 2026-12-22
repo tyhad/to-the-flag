@@ -11,6 +11,7 @@ import {
   buildMonoPillCommands,
   cardDimensions,
   exportPalette,
+  truncate,
   type CardSize,
   type DrawCommand,
   type ExportTheme,
@@ -71,10 +72,6 @@ export const GRID_CARD_EMPTY = "No grid positions in this range.";
 
 const SLOT_RATIO = 0.78;
 const STAGGER = 0.5;
-
-function truncate(text: string, maxLength: number): string {
-  return text.length <= maxLength ? text : text.slice(0, maxLength - 1) + "…";
-}
 
 /** The places the card shows, in order. */
 export function visibleGridRows(view: GridCardView): GridCardRow[] {

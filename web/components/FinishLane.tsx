@@ -1,8 +1,7 @@
-import { useId, useMemo, useRef } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Scenario, SeasonState } from "../../engine";
 import { useTweenedNumber, useFlip } from "../motion";
 import { teamColor } from "../theme/teams";
-import { useElementWidth } from "../useElementWidth";
 import { axisTicks, buildLaneView, laneX, type LaneModel, type LaneRowView } from "../viewModel/lane";
 import { formatPoints } from "../viewModel/tower";
 
@@ -85,7 +84,18 @@ export function FinishLane({ state, scenario, contenders }: FinishLaneProps) {
   const view = useMemo(() => buildLaneView(state, scenario, contenders), [state, scenario, contenders]);
   const sectionRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const width = useElementWidth(sectionRef, 560);
+  const [width, setWidth] = useState(560);
+  useLayoutEffect(() => {
+    const element = sectionRef.current;
+    if (!element) return;
+    setWidth(Math.round(element.getBoundingClientRect().width) || 560);
+    const observer = new ResizeObserver((entries) => {
+      const next = entries[0]?.contentRect.width;
+      if (next) setWidth(Math.round(next));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const chequerId = `chequer-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   useFlip(listRef);
 

@@ -23,7 +23,7 @@ export interface ImportReport {
   tone: "info" | "warn" | "error";
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+import { isRecord } from "./guards";
 
 /** The server's answer to an import, or null when it is not in the expected shape. */
 export function parseImportSummary(body: unknown): ImportSummary | null {

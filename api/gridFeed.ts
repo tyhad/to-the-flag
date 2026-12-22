@@ -7,10 +7,9 @@
  * Pure: plain `SeasonState` and model output in, payload out. Nothing here knows about HTTP, and the numbers come
  * from the same functions the web app uses, so the overlay and the page agree.
  */
-import type { GridSourceKind } from "../engine/grid";
+import { buildGridRows as buildEngineGridRows, nextScheduledRound, type GridSourceKind } from "../engine/grid";
 import { formatProbability } from "../engine/odds";
 import type { RaceForecast } from "../engine/simulate";
-import { nextScheduledRound } from "../engine/grid";
 import { seasonPhase } from "../engine/phase";
 import { teamCars } from "../engine/teams";
 import type { SeasonState } from "../engine/types";
@@ -126,20 +125,7 @@ export function buildGridRows(
   state: SeasonState,
   effective: { order: readonly string[]; pit: readonly string[]; source: GridSourceKind },
 ): FeedGridRow[] {
-  const { names, teams } = identities(state);
-  const row = (code: string, position: number, pit: boolean): FeedGridRow => ({
-    position,
-    driver: code,
-    name: names.get(code) ?? code,
-    team: teams.get(code) ?? "",
-    pit,
-    source: effective.source,
-  });
-
-  return [
-    ...effective.order.map((code, i) => row(code, i + 1, false)),
-    ...effective.pit.map((code, i) => row(code, effective.order.length + i + 1, true)),
-  ];
+  return buildEngineGridRows(state, effective);
 }
 
 /** p1_* .. p22_*. A place with no driver is empty ("", 0, false), never missing. */

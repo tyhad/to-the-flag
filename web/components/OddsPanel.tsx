@@ -1,7 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import type { SeasonState } from "../../engine";
-import { FORM_WEIGHT_STEP } from "../config";
-import { UNOFFICIAL_NOTICE } from "../viewModel/credits";
+import { FORM_WEIGHT_STEP, UNOFFICIAL_NOTICE } from "../config";
 import { buildOddsView, oddsErrorCopy, snapFormPercent, type OddsPanelState, type OddsTable, type OddsView } from "../viewModel/odds";
 import { EmptyState } from "./EmptyState";
 import { ProbabilityBar } from "./ProbabilityBar";

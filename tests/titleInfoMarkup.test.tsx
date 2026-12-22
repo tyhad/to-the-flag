@@ -13,8 +13,7 @@ import {
   TOWER_COLUMNS_PLAIN,
   TOWER_COLUMNS_PLAIN_COMPACT,
 } from "../web/components/TowerRow";
-import { useTitleInfo } from "../web/useTitleInfo";
-import { TITLE_INFO_STORAGE_KEY, type TitleInfoMode, type TitleInfoStorage } from "../web/viewModel/titleInfo";
+import { TITLE_INFO_STORAGE_KEY, readTitleInfo, type TitleInfoMode, type TitleInfoStorage } from "../web/viewModel/titleInfo";
 import { buildTowerRows } from "../web/viewModel/tower";
 import { makeState } from "./helpers";
 
@@ -89,27 +88,15 @@ describe("TitleInfoSwitch", () => {
   });
 });
 
-describe("useTitleInfo", () => {
-  function Probe({ storage }: { storage?: TitleInfoStorage }) {
-    const [mode] = useTitleInfo(storage);
-    return <span data-mode={mode}>{mode}</span>;
-  }
-  const modeOf = (storage?: TitleInfoStorage) => renderToStaticMarkup(<Probe storage={storage} />);
-
-  test("the default is auto (no storage in this environment)", () => {
-    expect(modeOf()).toContain('data-mode="auto"');
-  });
-
-  test("starts from the remembered choice", () => {
-    const storage: TitleInfoStorage = {
+describe("title info storage defaults", () => {
+  test("missing or blocked storage gives the default, auto", () => {
+    expect(readTitleInfo(undefined)).toBe("auto");
+    const stored: TitleInfoStorage = {
       getItem: (key) => (key === TITLE_INFO_STORAGE_KEY ? "off" : null),
       setItem: () => {},
     };
-    expect(modeOf(storage)).toContain('data-mode="off"');
-  });
-
-  test("storage that throws gives the default", () => {
-    const storage: TitleInfoStorage = {
+    expect(readTitleInfo(stored)).toBe("off");
+    const blocked: TitleInfoStorage = {
       getItem: () => {
         throw new Error("blocked");
       },
@@ -117,7 +104,7 @@ describe("useTitleInfo", () => {
         throw new Error("blocked");
       },
     };
-    expect(modeOf(storage)).toContain('data-mode="auto"');
+    expect(readTitleInfo(blocked)).toBe("auto");
   });
 });
 

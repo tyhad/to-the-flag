@@ -7,7 +7,6 @@ export const PANEL_MS = 240;
 export const VIEW_MS = 180;
 export const LAYOUT_FLIP_MS = 260;
 export const EASING_OUT_EXPO = "cubic-bezier(0.16, 1, 0.3, 1)";
-export const EASING_TIMING = "cubic-bezier(0.2, 0, 0, 1)";
 
 /** Directional hint for tab/view transitions: 1 = forward (right), -1 = back (left), 0 = neutral. */
 export function tabDirection(prevIndex: number, nextIndex: number): -1 | 0 | 1 {

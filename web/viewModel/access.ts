@@ -26,29 +26,15 @@ export function decideAccessState(payload: AccessPayload | null | undefined): Ac
 
 export const TOKEN_STORAGE_KEY = "ttf_write_token";
 
-export interface TokenStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
+import { resolveBrowserStorage, type SimpleStorage } from "./guards";
+
+export interface TokenStorage extends SimpleStorage {
   removeItem(key: string): void;
 }
 
-function resolveSessionStorage(): TokenStorage | undefined {
-  if (typeof window !== "undefined" && window.sessionStorage) {
-    return window.sessionStorage;
-  }
-  return undefined;
-}
-
-function resolveLocalStorage(): TokenStorage | undefined {
-  if (typeof window !== "undefined" && window.localStorage) {
-    return window.localStorage;
-  }
-  return undefined;
-}
-
 export function readStoredToken(
-  sessionStore = resolveSessionStorage(),
-  localStore = resolveLocalStorage(),
+  sessionStore: TokenStorage | undefined = resolveBrowserStorage("session"),
+  localStore: TokenStorage | undefined = resolveBrowserStorage("local"),
 ): { token: string | null; remembered: boolean } {
   try {
     const sessionVal = sessionStore?.getItem(TOKEN_STORAGE_KEY);
@@ -74,8 +60,8 @@ export function readStoredToken(
 export function saveToken(
   token: string,
   remember: boolean,
-  sessionStore = resolveSessionStorage(),
-  localStore = resolveLocalStorage(),
+  sessionStore: TokenStorage | undefined = resolveBrowserStorage("session"),
+  localStore: TokenStorage | undefined = resolveBrowserStorage("local"),
 ): void {
   try {
     sessionStore?.setItem(TOKEN_STORAGE_KEY, token);
@@ -95,8 +81,8 @@ export function saveToken(
 }
 
 export function clearToken(
-  sessionStore = resolveSessionStorage(),
-  localStore = resolveLocalStorage(),
+  sessionStore: TokenStorage | undefined = resolveBrowserStorage("session"),
+  localStore: TokenStorage | undefined = resolveBrowserStorage("local"),
 ): void {
   try {
     sessionStore?.removeItem(TOKEN_STORAGE_KEY);

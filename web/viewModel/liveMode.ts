@@ -25,9 +25,7 @@ export interface LiveModeFeed {
   scenario: Scenario;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isRecord } from "./guards";
 
 function parseScenario(raw: unknown): Scenario {
   if (!isRecord(raw) || !isRecord(raw.locks)) {

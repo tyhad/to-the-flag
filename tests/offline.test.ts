@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildWeb } from "../scripts/build";
-import { UNOFFICIAL_NOTICE } from "../web/viewModel/credits";
+import { UNOFFICIAL_NOTICE } from "../web/config";
 
 let out = "";
 const files = (ext: string) => readdirSync(out).filter((f) => f.endsWith(ext));
@@ -71,7 +71,7 @@ describe("build output has no outside references", () => {
   });
 
   test("the source loads the worker from its own folder, never from a host", () => {
-    const hook = readFileSync(join(import.meta.dir, "..", "web", "useOdds.ts"), "utf8");
+    const hook = readFileSync(join(import.meta.dir, "..", "web", "useWorkerRequest.ts"), "utf8");
     expect(hook).toMatch(/new\s+Worker\(\s*new\s+URL\(\s*ODDS_WORKER_FILE\s*,\s*import\.meta\.url\s*\)/);
     const config = readFileSync(join(import.meta.dir, "..", "web", "config.ts"), "utf8");
     expect(config).toMatch(/ODDS_WORKER_FILE\s*=\s*["']\.\/oddsWorker\.js["']/);

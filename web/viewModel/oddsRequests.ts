@@ -71,16 +71,31 @@ export interface OddsState {
 
 export const initialOddsState: OddsState = { status: "idle", result: null, error: null, errorKind: null, durationMs: null };
 
+/** Shared transition helpers for worker request states (`oddsRequests` and `forecastRequests`). */
+export function markRequestCalculating<T extends { status: string; error: string | null }>(
+  state: T,
+  extra?: Partial<T>,
+): T {
+  if (state.status === "calculating" && state.error === null) return state;
+  return { ...state, status: "calculating", error: null, ...extra };
+}
+
+export function markRequestIdle<T extends { status: string; error: string | null }>(
+  state: T,
+  extra?: Partial<T>,
+): T {
+  if (state.status === "idle") return state;
+  return { ...state, status: "idle", error: null, ...extra };
+}
+
 /** The inputs changed and a new calculation is due. Returns the same object if that is already the case. */
 export function markCalculating(state: OddsState): OddsState {
-  if (state.status === "calculating" && state.error === null) return state;
-  return { ...state, status: "calculating", error: null, errorKind: null };
+  return markRequestCalculating(state, { errorKind: null });
 }
 
 /** There is nothing to calculate (no season yet, or the feature is off). */
 export function markIdle(state: OddsState): OddsState {
-  if (state.status === "idle") return state;
-  return { ...state, status: "idle", error: null, errorKind: null };
+  return markRequestIdle(state, { errorKind: null });
 }
 
 /** A problem that did not come from a request, for example a worker that cannot start. */
