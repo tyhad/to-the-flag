@@ -3,7 +3,8 @@
  * Zero DOM dependencies, zero raw hex colors (only CSS token variables).
  */
 import type { DegradationAnalysis } from "../../engine/degradation";
-import type { LongRunAnalysis } from "../../engine/longRun";
+import { median } from "../../engine/laps";
+import type { LongRunAnalysis, RaceFuelProfile } from "../../engine/longRun";
 import type { PitLossEstimate } from "../../engine/pitLoss";
 import type { QualifyingAnalysis } from "../../engine/qualifying";
 import type {
@@ -23,7 +24,7 @@ import type {
 import type { StrategyResult } from "../../engine/strategy";
 import type { WeatherRainSummary, WeatherSummary } from "../../engine/weather";
 import type { SeasonOverviewDataset, SessionMeta } from "../../engine/weekendTypes";
-import type { ChartBandInput } from "./chart";
+import type { ChartBandInput, LineSeriesInput } from "./chart";
 
 export type AppMode = "title" | "weekend";
 export type WeekendTab = "practice" | "qualifying" | "strategy" | "race" | "season";
@@ -396,4 +397,52 @@ export function pickDefaultH2hPair(catalog: SeasonH2hCatalog | null | undefined)
     return [catalog.drivers[0]!.driverAbbr, catalog.drivers[1]!.driverAbbr];
   }
   return null;
+}
+
+/**
+ * Anchors the estimated Lap 1 fuel-trend baseline using the median of early-stint
+ * clean racing laps (L2–L6) projected back to Lap 1 via `fuelPerLapSec`.
+ * Falls back to all clean racing laps when fewer than 2 early clean laps exist.
+ */
+export function computeFuelAnchorLapSec(
+  drivers: readonly RaceDriverSummary[],
+  fuelPerLapSec: number,
+): number | null {
+  if (!Number.isFinite(fuelPerLapSec)) return null;
+  const early: number[] = [];
+  const all: number[] = [];
+  for (const d of drivers) {
+    for (const l of d.laps) {
+      if (l.lap < 1 || !l.isCleanRacingLap || l.lapDurationSec === null) continue;
+      const projectedLap1 = l.lapDurationSec + (l.lap - 1) * fuelPerLapSec;
+      all.push(projectedLap1);
+      if (l.lap >= 2 && l.lap <= 6) {
+        early.push(projectedLap1);
+      }
+    }
+  }
+  if (early.length >= 2) return median(early);
+  if (all.length > 0) return median(all);
+  return null;
+}
+
+export function buildRaceFuelTrendSeries(
+  fuelProfile: RaceFuelProfile,
+  anchorLap1Sec: number | null,
+): LineSeriesInput | null {
+  if (anchorLap1Sec === null || !Number.isFinite(anchorLap1Sec) || fuelProfile.laps.length < 2) {
+    return null;
+  }
+  return {
+    id: "est-fuel-trend",
+    label: `Est. fuel & weight slope (−${fuelProfile.fuelPerLapSec.toFixed(3)} s/lap · ~${Math.round(fuelProfile.startMassKg)}→${Math.round(fuelProfile.endMassKg)} kg)`,
+    color: "var(--color-accent-text)",
+    dashed: true,
+    isReference: true,
+    points: fuelProfile.laps.map((p) => ({
+      x: p.lap,
+      y: anchorLap1Sec + p.cumTimeDeltaSec,
+      detail: `~${Math.round(p.carMassKg)} kg (${p.fuelRemainingKg.toFixed(0)} kg fuel, ${p.cumTimeDeltaSec === 0 ? "0.00s" : `${p.cumTimeDeltaSec.toFixed(2)}s`})`,
+    })),
+  };
 }

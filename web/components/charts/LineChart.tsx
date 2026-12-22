@@ -92,8 +92,10 @@ export function LineChart({
   }
 
   const xLabelFormatter = formatHoverX ?? formatX;
-  const visibleRows = hover ? hover.rows.slice(0, maxTooltipRows) : [];
-  const hiddenCount = hover ? Math.max(0, hover.rows.length - visibleRows.length) : 0;
+  const driverRows = hover ? hover.rows.filter((r) => !r.isReference) : [];
+  const refRows = hover ? hover.rows.filter((r) => r.isReference) : [];
+  const visibleRows = driverRows.slice(0, maxTooltipRows);
+  const hiddenCount = Math.max(0, driverRows.length - visibleRows.length);
 
   return (
     <div className="flex flex-col gap-2">
@@ -202,15 +204,16 @@ export function LineChart({
               <polyline
                 fill="none"
                 stroke={s.color}
-                strokeWidth={2}
-                strokeDasharray={s.dashed ? "5 3" : undefined}
+                strokeWidth={s.isReference ? 1.5 : 2}
+                strokeDasharray={s.isReference ? "6 4" : s.dashed ? "5 3" : undefined}
+                strokeOpacity={s.isReference ? 0.85 : 1}
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 points={s.polylinePoints}
               >
                 <title>{s.label}</title>
               </polyline>
-              {showDots
+              {showDots && !s.isReference
                 ? s.circles.map((c, idx) => (
                     <circle key={idx} cx={c.cx} cy={c.cy} r={2.5} fill={s.color}>
                       <title>{c.title ?? `${s.label}: (${formatX(c.x)}, ${formatY(c.y)})`}</title>
@@ -232,24 +235,36 @@ export function LineChart({
                 strokeDasharray="3 3"
                 strokeOpacity={0.85}
               />
-              {hover.rows.map((row) => (
-                <circle
-                  key={`hl-${row.id}`}
-                  cx={row.cx}
-                  cy={row.cy}
-                  r={3.5}
-                  fill={row.color}
-                  stroke="var(--color-s0)"
-                  strokeWidth={1.5}
-                />
-              ))}
+              {hover.rows.map((row) =>
+                row.isReference ? (
+                  <circle
+                    key={`hl-${row.id}`}
+                    cx={row.cx}
+                    cy={row.cy}
+                    r={2.5}
+                    fill="var(--color-s0)"
+                    stroke={row.color}
+                    strokeWidth={1.5}
+                  />
+                ) : (
+                  <circle
+                    key={`hl-${row.id}`}
+                    cx={row.cx}
+                    cy={row.cy}
+                    r={3.5}
+                    fill={row.color}
+                    stroke="var(--color-s0)"
+                    strokeWidth={1.5}
+                  />
+                ),
+              )}
             </g>
           ) : null}
         </svg>
 
-        {hover && visibleRows.length > 0 ? (
+        {hover && (visibleRows.length > 0 || refRows.length > 0) ? (
           <div
-            className="pointer-events-none absolute top-2 z-10 min-w-[168px] max-w-[260px] rounded-control border border-line bg-s0/95 px-2.5 py-2"
+            className="pointer-events-none absolute top-2 z-10 min-w-[168px] max-w-[300px] rounded-control border border-line bg-s0/95 px-2.5 py-2"
             style={
               hover.flipLeft
                 ? { right: `calc(${((1 - hover.xPct) * 100).toFixed(2)}% + 10px)` }
@@ -297,6 +312,43 @@ export function LineChart({
               ))}
               {hiddenCount > 0 ? (
                 <p className="pt-0.5 text-[13px] text-text-3">+{hiddenCount} more</p>
+              ) : null}
+              {refRows.length > 0 ? (
+                <div
+                  className={`flex flex-col gap-1 ${
+                    visibleRows.length > 0 || hiddenCount > 0
+                      ? "mt-1 border-t border-line/60 pt-1"
+                      : ""
+                  }`}
+                >
+                  {refRows.map((row) => (
+                    <div key={row.id} className="flex flex-col gap-0.5 text-[13px] leading-tight">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <svg width={14} height={8} aria-hidden="true" className="shrink-0">
+                            <line
+                              x1={0}
+                              x2={14}
+                              y1={4}
+                              y2={4}
+                              stroke={row.color}
+                              strokeWidth={1.5}
+                              strokeDasharray="4 3"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                          <span className="font-medium text-text-2">Fuel ref (est.)</span>
+                        </span>
+                        <span className="shrink-0 font-medium tabular-nums text-text-2">
+                          {formatY(row.y)}
+                        </span>
+                      </div>
+                      {row.detail ? (
+                        <span className="pl-[20px] tabular-nums text-text-3">{row.detail}</span>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
               ) : null}
             </div>
           </div>

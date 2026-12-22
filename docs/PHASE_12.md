@@ -37,7 +37,7 @@ Memindahkan fitur analisis strategi pre-race dari dashboard Streamlit `FastF1` k
 
 - **Blok 1 (Race Analysis & Post-Race Strategy):**
   - Khusus pasca-sesi menggunakan data **OpenF1 free tier** (tanpa login F1TV dan tanpa live polling). Saat sesi `Race`/`Sprint` belum ada (sebelum balapan atau sedang live), `RacePanel` menampilkan pesan untuk menjalankan `bun run refresh` setelah sesi selesai; bila `isFinal === false`, tampil badge `Preliminary`.
-  - Hasil & klasifikasi (`gridPosition`, `gridDelta`, status `FIN`/`DNF`/`DNS`/`DSQ`), posisi & gap/interval ke leader per lap (rekonstruksi `dateStart` tahan Lap 1 kosong + fallback kumulatif `lapDuration`), pita SC/VSC/RED, hover tooltip per lap (posisi/lap time/gap, compound, penanda pit, interval, dan badge netralisasi), fastest lap, serta bar stint & pit stop aktual dengan tombol loncat cepat *"Compare with pre-race estimate →"* ke tab `Strategy`.
+  - Hasil & klasifikasi (`gridPosition`, `gridDelta`, status `FIN`/`DNF`/`DNS`/`DSQ`), `Lap time progression` full-width dengan overlay toggleable `Est. fuel line` (`model estimate` `768 kg` dry + sisa bensin/bobot per lap di hover tooltip, scaling proporsional untuk `Sprint`), `Position progression` & `Gap to leader` berdampingan di bawah (rekonstruksi `dateStart` tahan Lap 1 kosong + fallback kumulatif `lapDuration`), pita SC/VSC/RED, hover tooltip per lap (posisi/lap time/gap, compound, penanda pit, interval, dan badge netralisasi), fastest lap, serta bar stint & pit stop aktual dengan tombol loncat cepat *"Compare with pre-race estimate →"* ke tab `Strategy`.
   - Tab `Race` di workspace `Title fight` tidak berubah.
 
 - **Blok 2 (Weather Cards, Season Head-to-Head & Standings Trend):**

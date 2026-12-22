@@ -113,6 +113,7 @@ export interface LineSeriesInput {
   label: string;
   color: string;
   dashed?: boolean;
+  isReference?: boolean;
   points: readonly { x: number; y: number; title?: string; detail?: string }[];
 }
 
@@ -139,6 +140,7 @@ export interface LineSeriesGeometry {
     label: string;
     color: string;
     dashed: boolean;
+    isReference: boolean;
     polylinePoints: string;
     circles: { cx: number; cy: number; x: number; y: number; title?: string; detail?: string }[];
   }[];
@@ -149,6 +151,7 @@ export interface LineHoverRow {
   label: string;
   color: string;
   dashed: boolean;
+  isReference: boolean;
   cx: number;
   cy: number;
   x: number;
@@ -241,6 +244,7 @@ export function buildLineSeriesGeometry(
         label: s.label,
         color: s.color,
         dashed: s.dashed === true,
+        isReference: s.isReference === true,
         polylinePoints: circles.map((c) => `${c.cx.toFixed(1)},${c.cy.toFixed(1)}`).join(" "),
         circles,
       };
@@ -270,7 +274,10 @@ export function findLineHoverSnapshot(
   let bestCx = 0;
   let bestDist = Infinity;
 
-  for (const s of geo.series) {
+  const hasPrimary = geo.series.some((s) => !s.isReference && s.circles.length > 0);
+  const snapSeries = hasPrimary ? geo.series.filter((s) => !s.isReference) : geo.series;
+
+  for (const s of snapSeries) {
     for (const c of s.circles) {
       const dist = Math.abs(c.cx - svgX);
       if (dist < bestDist) {
@@ -292,6 +299,7 @@ export function findLineHoverSnapshot(
       label: s.label,
       color: s.color,
       dashed: s.dashed,
+      isReference: s.isReference,
       cx: match.cx,
       cy: match.cy,
       x: match.x,

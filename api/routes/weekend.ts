@@ -190,7 +190,18 @@ export function createWeekendRoutes(loader: WeekendLoader) {
       const qualiMeta = loader.findRoundQualifying(meta.season, meta.round, meta.sessionType);
       const gridStamp = qualiMeta ? `${qualiMeta.sessionKey}@${qualiMeta.fetchedAt}` : "none";
 
-      return loader.getOrCompute(`race:${sessionKey}:${meta.fetchedAt}:grid:${gridStamp}`, () => {
+      let gpRefMeta = null;
+      let gpRefStamp = "self";
+      if (meta.sessionType === "Sprint") {
+        const seasonIndex = loader.getIndex(meta.season);
+        gpRefMeta =
+          seasonIndex.sessions.find((s) => s.round === meta.round && s.sessionType === "Race") ??
+          loader.findReferenceRace(meta.circuitId, meta.season)?.session ??
+          null;
+        gpRefStamp = gpRefMeta ? `${gpRefMeta.sessionKey}@${gpRefMeta.fetchedAt}` : "none";
+      }
+
+      return loader.getOrCompute(`race:${sessionKey}:${meta.fetchedAt}:grid:${gridStamp}:gp:${gpRefStamp}`, () => {
         const bundle = loader.getSessionBundle(sessionKey)!;
         let startingGrid: SessionGridRow[] = [];
         let gridSource: RaceGridSource = "none";
@@ -218,8 +229,20 @@ export function createWeekendRoutes(loader: WeekendLoader) {
           gridSource = "starting_grid";
         }
 
+        let gpRaceLaps: number | null = null;
+        if (gpRefMeta) {
+          const gpBundle = loader.getSessionBundle(gpRefMeta.sessionKey);
+          if (gpBundle) {
+            const maxLaps = Math.max(
+              gpBundle.laps.reduce((m, l) => (l.lapNumber > m ? l.lapNumber : m), 0),
+              gpBundle.results.reduce((m, r) => ((r.numberOfLaps ?? 0) > m ? (r.numberOfLaps ?? 0) : m), 0),
+            );
+            if (maxLaps > 0) gpRaceLaps = maxLaps;
+          }
+        }
+
         return {
-          ...analyzeRaceSession(bundle, { startingGrid, gridSource }),
+          ...analyzeRaceSession(bundle, { startingGrid, gridSource, gpRaceLaps }),
           weather: summarizeSessionWeather(bundle.weather, {
             sessionDateStart: bundle.session.dateStart,
             sessionDateEnd: bundle.session.dateEnd,

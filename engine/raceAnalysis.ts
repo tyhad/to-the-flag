@@ -3,6 +3,7 @@
  * No I/O, no DOM, no `new Date(`.
  */
 import { median, parseIsoUtcMs } from "./laps";
+import { buildRaceFuelProfile, type RaceFuelProfile } from "./longRun";
 import { estimateCircuitPitLoss, type PitLossEstimate } from "./pitLoss";
 import type {
   SessionBundle,
@@ -26,6 +27,7 @@ export interface RaceNeutralizationSpan {
 export interface AnalyzeRaceOptions {
   startingGrid?: readonly SessionGridRow[];
   gridSource?: RaceGridSource;
+  gpRaceLaps?: number | null;
 }
 
 export interface RaceDriverLapPoint {
@@ -128,6 +130,7 @@ export interface RaceAnalysis {
   neutralizations: RaceNeutralizationSpan[];
   sessionFastestLap: RaceFastestLap | null;
   sessionMedianLapSec: number | null;
+  fuelProfile: RaceFuelProfile;
   strategySummary: RaceStrategySummary;
   drivers: RaceDriverSummary[];
 }
@@ -796,6 +799,11 @@ export function analyzeRaceSession(
     .slice(0, 5);
 
   const actualPitLoss = estimateCircuitPitLoss(bundle, { isSameSeasonFallback: false });
+  const fuelProfile = buildRaceFuelProfile({
+    sessionType: bundle.session.sessionType,
+    totalLaps,
+    gpRaceLaps: options?.gpRaceLaps,
+  });
 
   return {
     session: bundle.session,
@@ -805,6 +813,7 @@ export function analyzeRaceSession(
     neutralizations,
     sessionFastestLap,
     sessionMedianLapSec,
+    fuelProfile,
     strategySummary: {
       actualPitLoss,
       fastestPitStop,

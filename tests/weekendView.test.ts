@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { buildRaceFuelProfile } from "../engine/longRun";
 import { FALLBACK_TEAM_COLOR, teamColor, teamColorByName } from "../web/theme/teams";
 import {
   assignTeammateDash,
   buildNeutralizationBands,
+  buildRaceFuelTrendSeries,
   compoundColorVar,
   compoundShort,
+  computeFuelAnchorLapSec,
   formatDeltaSec,
   formatGridDelta,
   formatLapSec,
@@ -227,5 +230,35 @@ describe("web/viewModel/weekend", () => {
         ],
       }),
     ).toEqual(["ANT", "RUS"]);
+  });
+
+  test("computeFuelAnchorLapSec and buildRaceFuelTrendSeries anchor and build reference curve", () => {
+    const fuel = buildRaceFuelProfile({ sessionType: "Race", totalLaps: 10 });
+    const drivers = [
+      {
+        laps: [
+          { lap: 1, isCleanRacingLap: false, lapDurationSec: 98 },
+          { lap: 2, isCleanRacingLap: true, lapDurationSec: 92.0 },
+          { lap: 3, isCleanRacingLap: true, lapDurationSec: 91.9 },
+          { lap: 4, isCleanRacingLap: true, lapDurationSec: 92.1 },
+        ],
+      },
+    ] as never;
+
+    const anchor = computeFuelAnchorLapSec(drivers, fuel.fuelPerLapSec);
+    expect(anchor).not.toBeNull();
+    expect(anchor!).toBeGreaterThan(92.0);
+
+    const series = buildRaceFuelTrendSeries(fuel, anchor);
+    expect(series).not.toBeNull();
+    expect(series!.isReference).toBe(true);
+    expect(series!.dashed).toBe(true);
+    expect(series!.points.length).toBe(10);
+    expect(series!.points[9]!.y).toBeLessThan(series!.points[0]!.y);
+    expect(series!.points[0]!.detail).toContain("838 kg");
+    expect(series!.label).toContain("Est.");
+
+    expect(computeFuelAnchorLapSec([{ laps: [] }] as never, fuel.fuelPerLapSec)).toBeNull();
+    expect(buildRaceFuelTrendSeries(fuel, null)).toBeNull();
   });
 });

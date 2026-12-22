@@ -162,10 +162,14 @@ describe("/api/weekend", () => {
       expect(raceRes.status).toBe(200);
       const race = (await raceRes.json()) as {
         gridSource: string;
+        fuelProfile: { isEstimate: boolean; dryCarMassKg: number; gpRaceLaps: number; startFuelKg: number };
         sessionFastestLap: { driverAbbr: string } | null;
         drivers: { driverAbbr: string; gridPosition: number; gridDelta: number }[];
       };
       expect(race.gridSource).toBe("starting_grid");
+      expect(race.fuelProfile.isEstimate).toBe(true);
+      expect(race.fuelProfile.dryCarMassKg).toBe(768);
+      expect(race.fuelProfile.startFuelKg).toBe(70);
       expect(race.drivers[0]!.driverAbbr).toBe("VER");
       expect(race.drivers[0]!.gridPosition).toBe(1);
       expect(race.drivers[0]!.gridDelta).toBe(0);
@@ -182,8 +186,15 @@ describe("/api/weekend", () => {
       // Sprint uses Sprint Qualifying results fallback when starting_grid is empty.
       const sprintRes = await app.handle(new Request("http://test/api/weekend/304/race"));
       expect(sprintRes.status).toBe(200);
-      const sprint = (await sprintRes.json()) as { gridSource: string; drivers: { driverAbbr: string; gridPosition: number }[] };
+      const sprint = (await sprintRes.json()) as {
+        gridSource: string;
+        fuelProfile: { isEstimate: boolean; dryCarMassKg: number; gpRaceLaps: number };
+        drivers: { driverAbbr: string; gridPosition: number }[];
+      };
       expect(sprint.gridSource).toBe("qualifying_order");
+      expect(sprint.fuelProfile.isEstimate).toBe(true);
+      expect(sprint.fuelProfile.dryCarMassKg).toBe(768);
+      expect(sprint.fuelProfile.gpRaceLaps).toBe(2);
       expect(sprint.drivers[0]!.driverAbbr).toBe("ANT");
       expect(sprint.drivers[0]!.gridPosition).toBe(1);
 

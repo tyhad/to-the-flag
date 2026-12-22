@@ -4,8 +4,10 @@ import type { AsyncState } from "../../useWeekend";
 import {
   assignTeammateDash,
   buildNeutralizationBands,
+  buildRaceFuelTrendSeries,
   compoundColorVar,
   compoundShort,
+  computeFuelAnchorLapSec,
   formatDeltaSec,
   formatLapSec,
   formatRaceDuration,
@@ -49,6 +51,7 @@ export function RacePanel({
 
   const [selectedDrivers, setSelectedDrivers] = useState<number[]>([]);
   const [cleanLapsOnly, setCleanLapsOnly] = useState(true);
+  const [showFuelLine, setShowFuelLine] = useState(true);
   const [showAllStints, setShowAllStints] = useState(false);
 
   // Reset driver selection to Top 5 whenever a new session loads.
@@ -110,7 +113,7 @@ export function RacePanel({
 
   const lapTimeSeries = useMemo(() => {
     if (!data) return [];
-    return activeDrivers
+    const driverLines = activeDrivers
       .map((d) => ({
         id: `lap-${d.driverNumber}`,
         label: d.driverAbbr,
@@ -136,7 +139,16 @@ export function RacePanel({
           }),
       }))
       .filter((s) => s.points.length > 0);
-  }, [activeDrivers, cleanLapsOnly, dashedSet, data]);
+
+    if (showFuelLine && driverLines.length > 0) {
+      const anchorSec = computeFuelAnchorLapSec(activeDrivers, data.fuelProfile.fuelPerLapSec);
+      const fuelLine = buildRaceFuelTrendSeries(data.fuelProfile, anchorSec);
+      if (fuelLine) {
+        return [...driverLines, fuelLine];
+      }
+    }
+    return driverLines;
+  }, [activeDrivers, cleanLapsOnly, showFuelLine, dashedSet, data]);
 
   const gapSeries = useMemo(() => {
     if (!data) return [];
@@ -395,32 +407,9 @@ export function RacePanel({
           </section>
 
           <section className="rounded-control bg-s2 p-4">
-            <h3 className="type-title mb-2 text-text">Position progression</h3>
-            {positionSeries.length === 0 ? (
-              <p className="text-sm text-text-3">Select at least one driver to display positions.</p>
-            ) : (
-              <LineChart
-                title="Lap-by-lap race position chart"
-                series={positionSeries}
-                bands={neutralizationBands}
-                width={840}
-                height={280}
-                invertY={true}
-                xDomain={[data.gridSource !== "none" ? 0 : 1, Math.max(1, data.totalLaps)]}
-                yDomain={[1, maxPosition]}
-                yTickCount={6}
-                formatX={(v) => (Math.round(v) === 0 ? "Grid" : `L${Math.round(v)}`)}
-                formatHoverX={(v) => (Math.round(v) === 0 ? "Starting grid" : `Lap ${Math.round(v)}`)}
-                formatY={(v) => `P${Math.round(v)}`}
-                showDots={false}
-              />
-            )}
-          </section>
-
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <section className="rounded-control bg-s2 p-4">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="type-title text-text">Lap time progression</h3>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="type-title text-text">Lap time progression</h3>
+              <div className="flex flex-wrap items-center gap-2">
                 <div className="flex gap-1.5" role="group" aria-label="Lap time filter">
                   <button
                     type="button"
@@ -447,28 +436,72 @@ export function RacePanel({
                     All laps
                   </button>
                 </div>
+                <button
+                  type="button"
+                  aria-pressed={showFuelLine}
+                  onClick={() => setShowFuelLine((prev) => !prev)}
+                  className={`h-7 rounded-control border px-2.5 text-[13px] font-medium ${
+                    showFuelLine
+                      ? "border-accent bg-s1 text-accent-text"
+                      : "border-line text-text-2 hover:border-accent-hover"
+                  }`}
+                >
+                  Est. fuel line
+                </button>
               </div>
-              {lapTimeSeries.length === 0 ? (
-                <p className="text-sm text-text-3">No matching lap times for selected drivers.</p>
+            </div>
+            {lapTimeSeries.length === 0 ? (
+              <p className="text-sm text-text-3">No matching lap times for selected drivers.</p>
+            ) : (
+              <LineChart
+                title="Lap time progression by lap"
+                series={lapTimeSeries}
+                bands={neutralizationBands}
+                width={840}
+                height={280}
+                xDomain={[1, Math.max(1, data.totalLaps)]}
+                formatX={(v) => `L${Math.round(v)}`}
+                formatHoverX={(v) => `Lap ${Math.round(v)}`}
+                formatY={(v) => formatLapSec(v)}
+                showDots={false}
+              />
+            )}
+            <p className="mt-2 text-[13px] text-text-3">
+              {cleanLapsOnly
+                ? "Showing green-flag racing laps only (pit, Lap 1, neutralized, and >125% median outliers hidden)."
+                : "Showing all valid laps including pit laps, Safety Car, and red-flag delays."}
+            </p>
+            <p className="mt-1 text-[13px] tabular-nums text-text-3">
+              Fuel &amp; car-weight line is a <strong className="text-text-2">model estimate</strong> (2026 reg:{" "}
+              {data.fuelProfile.dryCarMassKg} kg dry + ~{data.fuelProfile.startFuelKg} kg start fuel → ~
+              {data.fuelProfile.startMassKg} kg to {data.fuelProfile.endMassKg} kg, −
+              {data.fuelProfile.burnKgPerLap} kg/lap, −{data.fuelProfile.fuelPerLapSec.toFixed(3)} s/lap, −
+              {data.fuelProfile.totalTimeGainSec.toFixed(2)}s total). Actual team fuel loads are not broadcast.
+            </p>
+          </section>
+
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <section className="rounded-control bg-s2 p-4">
+              <h3 className="type-title mb-2 text-text">Position progression</h3>
+              {positionSeries.length === 0 ? (
+                <p className="text-sm text-text-3">Select at least one driver to display positions.</p>
               ) : (
                 <LineChart
-                  title="Lap time progression by lap"
-                  series={lapTimeSeries}
+                  title="Lap-by-lap race position chart"
+                  series={positionSeries}
                   bands={neutralizationBands}
                   width={640}
                   height={240}
-                  xDomain={[1, Math.max(1, data.totalLaps)]}
-                  formatX={(v) => `L${Math.round(v)}`}
-                  formatHoverX={(v) => `Lap ${Math.round(v)}`}
-                  formatY={(v) => formatLapSec(v)}
+                  invertY={true}
+                  xDomain={[data.gridSource !== "none" ? 0 : 1, Math.max(1, data.totalLaps)]}
+                  yDomain={[1, maxPosition]}
+                  yTickCount={6}
+                  formatX={(v) => (Math.round(v) === 0 ? "Grid" : `L${Math.round(v)}`)}
+                  formatHoverX={(v) => (Math.round(v) === 0 ? "Starting grid" : `Lap ${Math.round(v)}`)}
+                  formatY={(v) => `P${Math.round(v)}`}
                   showDots={false}
                 />
               )}
-              <p className="mt-2 text-[13px] text-text-3">
-                {cleanLapsOnly
-                  ? "Showing green-flag racing laps only (pit, Lap 1, neutralized, and >125% median outliers hidden)."
-                  : "Showing all valid laps including pit laps, Safety Car, and red-flag delays."}
-              </p>
             </section>
 
             <section className="rounded-control bg-s2 p-4">

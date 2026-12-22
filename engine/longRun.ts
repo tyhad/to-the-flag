@@ -24,6 +24,108 @@ export const DEFAULT_FUEL_PARAMS: FuelCorrectionParams = {
   raceLaps: 57,
 };
 
+/** FIA 2026 minimum car + driver mass without fuel (kg). */
+export const DEFAULT_DRY_CAR_MASS_KG = 768;
+
+export interface RaceFuelLapPoint {
+  lap: number;
+  fuelRemainingKg: number;
+  carMassKg: number;
+  cumTimeDeltaSec: number;
+}
+
+export interface RaceFuelProfile {
+  isEstimate: true;
+  label: "Model estimate";
+  sessionType: string;
+  dryCarMassKg: number;
+  gpRaceLaps: number;
+  sessionLaps: number;
+  raceFuelKg: number;
+  startFuelKg: number;
+  startMassKg: number;
+  endMassKg: number;
+  burnKgPerLap: number;
+  fuelEffectSecPerKg: number;
+  fuelPerLapSec: number;
+  totalTimeGainSec: number;
+  laps: RaceFuelLapPoint[];
+}
+
+function roundTo(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  const rounded = Math.round(value * factor) / factor;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+/**
+ * Builds a pure per-lap estimated fuel-burn and car-weight decay profile.
+ * For Sprint sessions, scales starting fuel using the GP circuit's burn rate per lap.
+ */
+export function buildRaceFuelProfile(opts: {
+  sessionType: string;
+  totalLaps: number;
+  gpRaceLaps?: number | null;
+  fuelEffectSecPerKg?: number;
+  raceFuelKg?: number;
+  dryCarMassKg?: number;
+}): RaceFuelProfile {
+  const dryCarMassKg = opts.dryCarMassKg ?? DEFAULT_DRY_CAR_MASS_KG;
+  const fuelEffectSecPerKg = opts.fuelEffectSecPerKg ?? DEFAULT_FUEL_PARAMS.fuelEffectSecPerKg;
+  const raceFuelKg = opts.raceFuelKg ?? DEFAULT_FUEL_PARAMS.raceFuelKg;
+  const sessionLaps = Math.max(0, Math.floor(opts.totalLaps));
+  const isSprint = opts.sessionType.trim().toLowerCase() === "sprint";
+
+  const gpRaceLaps = isSprint
+    ? opts.gpRaceLaps && opts.gpRaceLaps > 0
+      ? Math.floor(opts.gpRaceLaps)
+      : DEFAULT_FUEL_PARAMS.raceLaps
+    : sessionLaps > 0
+      ? sessionLaps
+      : opts.gpRaceLaps && opts.gpRaceLaps > 0
+        ? Math.floor(opts.gpRaceLaps)
+        : DEFAULT_FUEL_PARAMS.raceLaps;
+
+  const burnKgPerLapRaw = raceFuelKg / Math.max(1, gpRaceLaps);
+  const startFuelKgRaw = isSprint
+    ? Math.min(raceFuelKg, burnKgPerLapRaw * sessionLaps)
+    : sessionLaps > 0
+      ? raceFuelKg
+      : 0;
+  const fuelPerLapSecRaw = fuelEffectSecPerKg * burnKgPerLapRaw;
+
+  const laps: RaceFuelLapPoint[] = [];
+  for (let lap = 1; lap <= sessionLaps; lap++) {
+    const fuelRemainingKg = roundTo(Math.max(0, startFuelKgRaw - (lap - 1) * burnKgPerLapRaw), 1);
+    const carMassKg = roundTo(dryCarMassKg + fuelRemainingKg, 1);
+    const cumTimeDeltaSec = roundTo(-((lap - 1) * fuelPerLapSecRaw), 3);
+    laps.push({
+      lap,
+      fuelRemainingKg,
+      carMassKg,
+      cumTimeDeltaSec,
+    });
+  }
+
+  return {
+    isEstimate: true,
+    label: "Model estimate",
+    sessionType: opts.sessionType,
+    dryCarMassKg: roundTo(dryCarMassKg, 1),
+    gpRaceLaps,
+    sessionLaps,
+    raceFuelKg: roundTo(raceFuelKg, 1),
+    startFuelKg: roundTo(startFuelKgRaw, 1),
+    startMassKg: roundTo(dryCarMassKg + startFuelKgRaw, 1),
+    endMassKg: roundTo(dryCarMassKg, 1),
+    burnKgPerLap: roundTo(burnKgPerLapRaw, 2),
+    fuelEffectSecPerKg,
+    fuelPerLapSec: roundTo(fuelPerLapSecRaw, 4),
+    totalTimeGainSec: roundTo(fuelPerLapSecRaw * Math.max(0, sessionLaps - 1), 2),
+    laps,
+  };
+}
+
 export function resolveFuelParams(partial?: Partial<FuelCorrectionParams>): FuelCorrectionParams {
   return {
     fuelEffectSecPerKg: partial?.fuelEffectSecPerKg ?? DEFAULT_FUEL_PARAMS.fuelEffectSecPerKg,

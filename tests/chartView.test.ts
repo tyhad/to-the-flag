@@ -208,6 +208,43 @@ describe("web/viewModel/chart", () => {
     expect(ref.y).toBeLessThan(geo.series[0]!.circles[1]!.cy);
   });
 
+  test("findLineHoverSnapshot prefers snapping to non-reference series while returning reference rows", () => {
+    const geo = buildLineSeriesGeometry(
+      [
+        {
+          id: "ver",
+          label: "VER",
+          color: "var(--color-accent)",
+          points: [
+            { x: 2, y: 92.0 },
+            { x: 4, y: 92.2 },
+          ],
+        },
+        {
+          id: "fuel",
+          label: "Est. fuel",
+          color: "var(--color-accent-text)",
+          dashed: true,
+          isReference: true,
+          points: [
+            { x: 1, y: 92.1 },
+            { x: 2, y: 92.05 },
+            { x: 3, y: 92.0 },
+            { x: 4, y: 91.95 },
+          ],
+        },
+      ],
+      { width: 400, height: 200, xDomain: [1, 4] },
+    );
+
+    const lap2Cx = geo.series[0]!.circles[0]!.cx;
+    const snap = findLineHoverSnapshot(geo, lap2Cx, 400);
+    expect(snap).not.toBeNull();
+    expect(snap!.x).toBe(2);
+    expect(snap!.rows.filter((r) => !r.isReference).map((r) => r.id)).toEqual(["ver"]);
+    expect(snap!.rows.filter((r) => r.isReference).map((r) => r.id)).toEqual(["fuel"]);
+  });
+
   test("buildHorizontalBarGeometry computes percentages cleanly", () => {
     const geo = buildHorizontalBarGeometry([
       { id: "a", label: "A", value: 0.5, displayValue: "+0.500s", color: "var(--color-accent)" },

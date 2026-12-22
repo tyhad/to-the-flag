@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { buildRaceFuelProfile, DEFAULT_DRY_CAR_MASS_KG } from "../engine/longRun";
 import { analyzeRaceSession, extractRaceNeutralizations } from "../engine/raceAnalysis";
 import type { SessionBundle, SessionLap } from "../engine/weekendTypes";
 
@@ -268,5 +269,38 @@ describe("analyzeRaceSession", () => {
       session: { ...base.session, isFinal: false },
     });
     expect(out.isPreliminary).toBe(true);
+    expect(out.fuelProfile.isEstimate).toBe(true);
+    expect(out.fuelProfile.dryCarMassKg).toBe(DEFAULT_DRY_CAR_MASS_KG);
+  });
+});
+
+describe("buildRaceFuelProfile", () => {
+  test("computes GP Race estimated fuel burn and car weight decay from 838 kg to 768 kg", () => {
+    const fp = buildRaceFuelProfile({ sessionType: "Race", totalLaps: 58 });
+    expect(fp.isEstimate).toBe(true);
+    expect(fp.label).toBe("Model estimate");
+    expect(fp.dryCarMassKg).toBe(768);
+    expect(fp.gpRaceLaps).toBe(58);
+    expect(fp.startFuelKg).toBe(70);
+    expect(fp.startMassKg).toBe(838);
+    expect(fp.endMassKg).toBe(768);
+    expect(fp.burnKgPerLap).toBeCloseTo(70 / 58, 2);
+    expect(fp.fuelPerLapSec).toBeCloseTo(0.035 * (70 / 58), 4);
+    expect(fp.laps.length).toBe(58);
+    expect(fp.laps[0]).toEqual({ lap: 1, fuelRemainingKg: 70, carMassKg: 838, cumTimeDeltaSec: 0 });
+    expect(fp.laps[57]!.carMassKg).toBeLessThan(fp.laps[0]!.carMassKg);
+    expect(fp.laps[57]!.cumTimeDeltaSec).toBeLessThan(0);
+    expect(fp.totalTimeGainSec).toBeGreaterThan(2);
+  });
+
+  test("scales Sprint starting fuel proportionally using GP race lap count", () => {
+    const gp = buildRaceFuelProfile({ sessionType: "Race", totalLaps: 56 });
+    const spr = buildRaceFuelProfile({ sessionType: "Sprint", totalLaps: 19, gpRaceLaps: 56 });
+    expect(spr.burnKgPerLap).toBe(gp.burnKgPerLap);
+    expect(spr.fuelPerLapSec).toBe(gp.fuelPerLapSec);
+    expect(spr.startFuelKg).toBe(23.8);
+    expect(spr.startMassKg).toBeLessThan(gp.startMassKg);
+    expect(spr.laps.length).toBe(19);
+    expect(spr.totalTimeGainSec).toBeLessThan(gp.totalTimeGainSec);
   });
 });
