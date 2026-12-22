@@ -381,6 +381,7 @@ function H2hView({ state }: { state: AsyncState<SeasonH2hResponse> }) {
               <LineChart
                 title={`Qualifying time gap between ${comparison.driverA.driverAbbr} and ${comparison.driverB.driverAbbr}`}
                 series={qualiGapSeries}
+                referenceLines={[{ id: "zero-gap", y: 0, label: "0.000s", color: "var(--color-text-2)" }]}
                 width={840}
                 height={240}
                 formatX={(v) => `R${Math.round(v)}`}

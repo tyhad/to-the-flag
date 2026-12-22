@@ -3,6 +3,7 @@ import {
   buildLineSeriesGeometry,
   findLineHoverSnapshot,
   type ChartBandInput,
+  type ChartReferenceLineInput,
   type LineSeriesInput,
 } from "../../viewModel/chart";
 
@@ -10,6 +11,7 @@ interface LineChartProps {
   title: string;
   series: readonly LineSeriesInput[];
   bands?: readonly ChartBandInput[];
+  referenceLines?: readonly ChartReferenceLineInput[];
   width?: number;
   height?: number;
   formatX?: (v: number) => string;
@@ -30,6 +32,7 @@ export function LineChart({
   title,
   series,
   bands = [],
+  referenceLines = [],
   width = 640,
   height = 240,
   formatX = (v) => String(Math.round(v)),
@@ -62,10 +65,11 @@ export function LineChart({
           yDomain,
           xTickCount,
           yTickCount,
+          referenceLines,
         },
         bands,
       ),
-    [series, bands, width, height, topPadding, invertY, xDomain, yDomain, xTickCount, yTickCount],
+    [series, bands, referenceLines, width, height, topPadding, invertY, xDomain, yDomain, xTickCount, yTickCount],
   );
 
   const hover = useMemo(
@@ -164,6 +168,33 @@ export function LineChart({
             >
               {formatX(t.value)}
             </text>
+          ))}
+
+          {geo.referenceLines.map((r) => (
+            <g key={`ref-${r.id}`} pointerEvents="none">
+              <line
+                x1={geo.plot.x}
+                x2={geo.plot.x + geo.plot.width}
+                y1={r.y}
+                y2={r.y}
+                stroke={r.color}
+                strokeWidth={1.5}
+                strokeDasharray="5 3"
+                strokeOpacity={0.9}
+              />
+              {r.label ? (
+                <text
+                  x={geo.plot.x + geo.plot.width - 4}
+                  y={Math.max(geo.plot.y + 10, r.y - 4)}
+                  textAnchor="end"
+                  fill={r.color}
+                  fontSize={11}
+                  fontWeight={600}
+                >
+                  {r.label}
+                </text>
+              ) : null}
+            </g>
           ))}
 
           {geo.series.map((s) => (
