@@ -91,7 +91,7 @@ export function laneModel(state: SeasonState, scenario?: Scenario, contenders?: 
       ceiling: status.get(row.id)?.maxPossible ?? row.points,
     }));
 
-  const lowest = lanes.length > 0 ? Math.min(...lanes.map((l) => l.base)) : 0;
+  const lowest = lanes.length > 0 ? Math.min(finishAt, ...lanes.map((l) => l.base)) : 0;
   const highest = Math.max(finishAt, ...lanes.map((l) => l.ceiling));
   return { ...axisBounds(lowest, highest), finishAt, lanes };
 }

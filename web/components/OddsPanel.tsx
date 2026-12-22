@@ -5,6 +5,7 @@ import { UNOFFICIAL_NOTICE } from "../viewModel/credits";
 import { buildOddsView, oddsErrorCopy, snapFormPercent, type OddsPanelState, type OddsTable, type OddsView } from "../viewModel/odds";
 import { EmptyState } from "./EmptyState";
 import { ProbabilityBar } from "./ProbabilityBar";
+import { Tabs, type TabItem } from "./Tabs";
 
 interface OddsPanelProps {
   state: SeasonState;
@@ -21,30 +22,10 @@ interface OddsPanelProps {
   gridNotice?: ReactNode;
 }
 
-const TABLES: readonly { id: OddsTable; label: string }[] = [
+const TABLES: readonly TabItem<OddsTable>[] = [
   { id: "wdc", label: "Drivers" },
-  { id: "wcc", label: "Teams" },
+  { id: "wcc", label: "Constructors" },
 ];
-
-function TableToggle({ table, onTable }: { table: OddsTable; onTable: (table: OddsTable) => void }) {
-  return (
-    <div role="group" aria-label="Which title" className="flex gap-2">
-      {TABLES.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          aria-pressed={item.id === table}
-          onClick={() => onTable(item.id)}
-          className={`type-label h-9 rounded-control border px-3 ${
-            item.id === table ? "border-accent bg-s2 text-text" : "border-transparent text-text-2 hover:border-accent-hover"
-          }`}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function FormWeightSlider({ percent, onChange }: { percent: number; onChange: (percent: number) => void }) {
   const valueText = percent === 0 ? "0%, all drivers equal" : percent === 100 ? "100%, this season's form" : `${percent}%`;
@@ -124,7 +105,7 @@ export function OddsPanel({ state, panel, hasLocks, table, onTable, formPercent,
 
       {gridNotice}
 
-      <TableToggle table={table} onTable={onTable} />
+      <Tabs label="Which title" idPrefix="odds-table" items={TABLES} selected={table} onSelect={onTable} />
 
       {view?.whatIf ? <p className="type-note text-yellow">{view.whatIf}</p> : null}
 
@@ -150,7 +131,7 @@ export function OddsPanel({ state, panel, hasLocks, table, onTable, formPercent,
         </p>
       )}
 
-      <FormWeightSlider percent={formPercent} onChange={onFormPercent} />
+      {panel.result?.final ? null : <FormWeightSlider percent={formPercent} onChange={onFormPercent} />}
 
       {view ? (
         <details className="flex flex-col gap-2">

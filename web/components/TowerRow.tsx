@@ -11,12 +11,24 @@ import { StatusTag } from "./StatusTag";
 export const TOWER_COLUMNS = "grid-cols-[2rem_minmax(0,1fr)_7rem_3.5rem_2.5rem_6rem]";
 /** The same without the title info (best and status): a plain standings table. */
 export const TOWER_COLUMNS_PLAIN = "grid-cols-[2rem_minmax(0,1fr)_7rem_3.5rem]";
+/** Compact variants when no row shows a projected points arrow, giving WCC names 56px more room. */
+export const TOWER_COLUMNS_COMPACT = "grid-cols-[2rem_minmax(0,1fr)_3.5rem_3.5rem_2.5rem_6rem]";
+export const TOWER_COLUMNS_PLAIN_COMPACT = "grid-cols-[2rem_minmax(0,1fr)_3.5rem_3.5rem]";
 
-export function towerColumnsClass(showTitleInfo: boolean): string {
-  return showTitleInfo ? TOWER_COLUMNS : TOWER_COLUMNS_PLAIN;
+export function towerColumnsClass(showTitleInfo: boolean, hasDelta = true): string {
+  if (showTitleInfo) return hasDelta ? TOWER_COLUMNS : TOWER_COLUMNS_COMPACT;
+  return hasDelta ? TOWER_COLUMNS_PLAIN : TOWER_COLUMNS_PLAIN_COMPACT;
 }
 
-export function TowerRow({ row, showTitleInfo = true }: { row: Row; showTitleInfo?: boolean }) {
+export function TowerRow({
+  row,
+  showTitleInfo = true,
+  hasDelta = true,
+}: {
+  row: Row;
+  showTitleInfo?: boolean;
+  hasDelta?: boolean;
+}) {
   const tween = useTweenedNumber(row.points);
   const projected = tween === row.points ? row.points : Math.round(tween);
   const changed = row.pointsAdded !== 0;
@@ -29,7 +41,7 @@ export function TowerRow({ row, showTitleInfo = true }: { row: Row; showTitleInf
   return (
     <li
       data-flip-id={row.id}
-      className={`relative grid h-10 items-center gap-3 border-b border-line pl-4 pr-3 ${towerColumnsClass(showTitleInfo)}`}
+      className={`relative grid h-10 items-center gap-3 border-b border-line pl-4 pr-3 ${towerColumnsClass(showTitleInfo, hasDelta)}`}
     >
       <span
         aria-hidden="true"
@@ -43,33 +55,40 @@ export function TowerRow({ row, showTitleInfo = true }: { row: Row; showTitleInf
       <span className={`type-title truncate ${textTone}`} title={row.name}>
         {row.label}
       </span>
-      <span className="type-data grid grid-cols-[3rem_1rem_3rem] items-center text-right">
-        {changed ? (
-          <>
-            <span className="text-text-3" aria-hidden="true">
-              {formatPoints(row.basePoints)}
-            </span>
-            <span className="text-center text-text-3" aria-hidden="true">
-              →
-            </span>
-            <span className={textTone} aria-hidden="true">
-              {formatPoints(projected)}
-            </span>
-            <span className="sr-only">
-              {formatPoints(row.basePoints)} points now, {formatPoints(row.points)} with locked results
-            </span>
-          </>
-        ) : (
-          <>
-            <span aria-hidden="true" />
-            <span aria-hidden="true" />
-            <span className={textTone}>
-              {formatPoints(projected)}
-              <span className="sr-only"> points</span>
-            </span>
-          </>
-        )}
-      </span>
+      {hasDelta ? (
+        <span className="type-data grid grid-cols-[3rem_1rem_3rem] items-center text-right">
+          {changed ? (
+            <>
+              <span className="text-text-3" aria-hidden="true">
+                {formatPoints(row.basePoints)}
+              </span>
+              <span className="text-center text-text-3" aria-hidden="true">
+                →
+              </span>
+              <span className={textTone} aria-hidden="true">
+                {formatPoints(projected)}
+              </span>
+              <span className="sr-only">
+                {formatPoints(row.basePoints)} points now, {formatPoints(row.points)} with locked results
+              </span>
+            </>
+          ) : (
+            <>
+              <span aria-hidden="true" />
+              <span aria-hidden="true" />
+              <span className={textTone}>
+                {formatPoints(projected)}
+                <span className="sr-only"> points</span>
+              </span>
+            </>
+          )}
+        </span>
+      ) : (
+        <span className={`type-data text-right ${textTone}`}>
+          {formatPoints(projected)}
+          <span className="sr-only"> points</span>
+        </span>
+      )}
       <span className="justify-self-center">
         <DeltaChip rankChange={row.rankChange} />
       </span>

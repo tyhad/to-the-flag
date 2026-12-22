@@ -79,7 +79,7 @@ export function StandingsPanel({
     >
       <div className="flex shrink-0 items-center justify-between gap-3">
         <h2 id="standings-title" className="type-title text-text">
-          {compare ? "Compare scenarios" : "Projected standings"}
+          {compare ? "Compare scenarios" : phase === "complete" ? "Final standings" : "Projected standings"}
         </h2>
         <Tabs label="Standings type" idPrefix="standings" items={TABS} selected={tab} onSelect={setTab} />
       </div>

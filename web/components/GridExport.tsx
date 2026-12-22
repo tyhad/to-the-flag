@@ -2,6 +2,7 @@ import { useState } from "react";
 import { exportGridCard } from "../exportCard";
 import { copyText, downloadText } from "../exportText";
 import { useExportTheme } from "../useExportTheme";
+import { EXPORT_BTN_PLAIN, EXPORT_SELECT, usePictureExport } from "../usePictureExport";
 import { ExportThemeSwitch } from "./ExportThemeSwitch";
 import type { CardSize } from "../viewModel/card";
 import type { GridInfo } from "../viewModel/grid";
@@ -28,10 +29,6 @@ interface GridExportProps {
   unsavedChanges: boolean;
 }
 
-const BTN = "type-label h-8 rounded-control border px-3 disabled:cursor-not-allowed";
-const BTN_PLAIN = `${BTN} border-line text-text-2 hover:border-accent-hover disabled:text-text-3 disabled:hover:border-line`;
-const SELECT = "type-body h-8 min-w-0 rounded-control border border-line bg-s2 px-2 text-text";
-
 /**
  * Export the starting grid: a picture (drawn like a grid on the track, any range of places), and the rows as CSV or
  * JSON to copy or download. Reading and exporting need no token. The picture and the data are of the saved grid.
@@ -42,7 +39,7 @@ export function GridExport({ state, info, unsavedChanges }: GridExportProps) {
   const [choice, setChoice] = useState<GridRangeChoice>("all");
   const [customFrom, setCustomFrom] = useState(1);
   const [customTo, setCustomTo] = useState(10);
-  const [exporting, setExporting] = useState(false);
+  const pictureExport = usePictureExport();
   const [message, setMessage] = useState<string | null>(null);
 
   if (!info.effective || info.round === null) return null;
@@ -54,23 +51,21 @@ export function GridExport({ state, info, unsavedChanges }: GridExportProps) {
   async function exportPicture() {
     const view = buildGridCardView(state, info, range);
     if (!view) return;
-    setExporting(true);
     setMessage(null);
-    try {
-      await exportGridCard(view, size, theme);
-    } catch {
-      setMessage("Could not make the picture. Your browser may have blocked it.");
-    } finally {
-      setExporting(false);
-    }
+    await pictureExport.run(
+      () => exportGridCard(view, size, theme),
+      "Picture exported.",
+    );
   }
 
   async function copy(kind: "CSV" | "JSON") {
+    pictureExport.clearFeedback();
     const copied = await copyText(kind === "CSV" ? gridToCsv(rows) : gridToJson(rows));
     setMessage(copyMessage(kind, copied));
   }
 
   function download(kind: "csv" | "json") {
+    pictureExport.clearFeedback();
     const name = gridExportFilename(kind, { season: state.season, round });
     downloadText(name, kind === "csv" ? "text/csv" : "application/json", kind === "csv" ? gridToCsv(rows) : gridToJson(rows));
     setMessage(null);
@@ -81,7 +76,7 @@ export function GridExport({ state, info, unsavedChanges }: GridExportProps) {
       <h3 className="type-heading text-text">Export</h3>
 
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="Export picture size" value={size} onChange={(e) => setSize(e.target.value as CardSize)} className={SELECT}>
+        <select aria-label="Export picture size" value={size} onChange={(e) => setSize(e.target.value as CardSize)} className={EXPORT_SELECT}>
           <option value="feed">Feed 4:5 (1080×1350)</option>
           <option value="wide">Wide (1920×1080)</option>
         </select>
@@ -89,7 +84,7 @@ export function GridExport({ state, info, unsavedChanges }: GridExportProps) {
           aria-label="Export places"
           value={choice}
           onChange={(e) => setChoice(e.target.value as GridRangeChoice)}
-          className={SELECT}
+          className={EXPORT_SELECT}
         >
           <option value="all">All</option>
           <option value="10">Top 10</option>
@@ -105,7 +100,7 @@ export function GridExport({ state, info, unsavedChanges }: GridExportProps) {
               value={customFrom}
               onChange={(e) => setCustomFrom(Math.max(1, parseInt(e.target.value, 10) || 1))}
               aria-label="From position"
-              className={`${SELECT} w-14 text-center`}
+              className={`${EXPORT_SELECT} w-14 text-center`}
             />
             <span className="type-label text-text-3">–</span>
             <span className="type-label text-text-2">P</span>
@@ -115,37 +110,42 @@ export function GridExport({ state, info, unsavedChanges }: GridExportProps) {
               value={customTo}
               onChange={(e) => setCustomTo(Math.max(customFrom, parseInt(e.target.value, 10) || customFrom))}
               aria-label="To position"
-              className={`${SELECT} w-14 text-center`}
+              className={`${EXPORT_SELECT} w-14 text-center`}
             />
           </div>
         ) : null}
         <ExportThemeSwitch theme={theme} onChange={setTheme} />
-        <button type="button" disabled={exporting || problem !== null} onClick={() => void exportPicture()} className={BTN_PLAIN}>
-          {exporting ? "Exporting…" : "Export picture"}
+        <button type="button" disabled={pictureExport.exporting || problem !== null} onClick={() => void exportPicture()} className={EXPORT_BTN_PLAIN}>
+          {pictureExport.exporting ? "Exporting…" : "Export picture"}
         </button>
       </div>
       {range ? <p className="type-note text-text-2">The picture shows {formatGridRange(range)} of {rows.length}.</p> : null}
       {problem ? <p className="type-note text-text-2">{problem}</p> : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => void copy("CSV")} className={BTN_PLAIN}>
+        <button type="button" onClick={() => void copy("CSV")} className={EXPORT_BTN_PLAIN}>
           Copy as CSV
         </button>
-        <button type="button" onClick={() => void copy("JSON")} className={BTN_PLAIN}>
+        <button type="button" onClick={() => void copy("JSON")} className={EXPORT_BTN_PLAIN}>
           Copy as JSON
         </button>
-        <button type="button" onClick={() => download("csv")} className={BTN_PLAIN}>
+        <button type="button" onClick={() => download("csv")} className={EXPORT_BTN_PLAIN}>
           Download CSV
         </button>
-        <button type="button" onClick={() => download("json")} className={BTN_PLAIN}>
+        <button type="button" onClick={() => download("json")} className={EXPORT_BTN_PLAIN}>
           Download JSON
         </button>
       </div>
       {range ? <p className="type-note text-text-2">{FULL_DATA_NOTE}</p> : null}
       {note ? <p className="type-note text-text-2">{note}</p> : null}
-      {message ? (
+      {pictureExport.error ? (
+        <p role="alert" className="type-note text-red">
+          {pictureExport.error}
+        </p>
+      ) : null}
+      {message ?? pictureExport.notice ? (
         <p role="status" className="type-note text-text-2">
-          {message}
+          {message ?? pictureExport.notice}
         </p>
       ) : null}
     </section>

@@ -7,6 +7,8 @@
  * passed in.
  */
 
+import { nextRadioOption } from "./radio";
+
 export const TITLE_INFO_MODES = ["auto", "on", "off"] as const;
 export type TitleInfoMode = (typeof TITLE_INFO_MODES)[number];
 
@@ -82,11 +84,5 @@ export function titleInfoVisible(mode: TitleInfoMode, rows: readonly { readonly 
 
 /** The mode a key press on the switch moves to, or null when the key is not one the switch handles. */
 export function nextTitleInfo(current: TitleInfoMode, key: string): TitleInfoMode | null {
-  const last = TITLE_INFO_MODES.length - 1;
-  const index = TITLE_INFO_MODES.indexOf(current);
-  if (key === "ArrowRight" || key === "ArrowDown") return TITLE_INFO_MODES[index === last ? 0 : index + 1]!;
-  if (key === "ArrowLeft" || key === "ArrowUp") return TITLE_INFO_MODES[index === 0 ? last : index - 1]!;
-  if (key === "Home") return TITLE_INFO_MODES[0];
-  if (key === "End") return TITLE_INFO_MODES[last]!;
-  return null;
+  return nextRadioOption(TITLE_INFO_MODES, current, key);
 }

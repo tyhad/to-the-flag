@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Tower } from "../web/components/Tower";
-import { TOWER_COLUMNS, TowerRow } from "../web/components/TowerRow";
+import { TOWER_COLUMNS, TOWER_COLUMNS_COMPACT, TowerRow } from "../web/components/TowerRow";
 import { buildTowerRows, type TowerRow as Row } from "../web/viewModel/tower";
 import { makeState } from "./helpers";
 
@@ -71,8 +71,14 @@ describe("Tower: header and hint", () => {
 
   test("a header 'Best' on the same column template as the rows", () => {
     expect(html).toContain(">Best<");
-    // header and rows share one template, so the columns line up
-    expect(html.split(TOWER_COLUMNS).length - 1).toBe(1 + rows.length);
+    // Without projected deltas, header and rows share the compact template so WCC names get more room
+    expect(html.split(TOWER_COLUMNS_COMPACT).length - 1).toBe(1 + rows.length);
+  });
+
+  test("with a projected points change, header and rows expand to the full 7rem points column", () => {
+    const lockedRows = buildTowerRows(state, { locks: { "4:race": { fixed: { AAA: 1 } } } }, "wdc");
+    const lockedHtml = renderToStaticMarkup(<Tower rows={lockedRows} label="Drivers' championship" />);
+    expect(lockedHtml.split(TOWER_COLUMNS).length - 1).toBe(1 + lockedRows.length);
   });
 
   test("the header is for the eye: the cells carry the accessible name", () => {

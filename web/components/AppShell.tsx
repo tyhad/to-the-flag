@@ -214,6 +214,7 @@ function Loaded({
           state={state}
           workspace={effectiveWorkspace}
           dispatch={dispatch}
+          standingsTab={standingsTab}
           onOddsResult={setOddsResult}
           grid={{ controls: grid, canWrite: access.canWrite, verdict: access.verdict }}
         />

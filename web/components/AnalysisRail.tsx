@@ -9,6 +9,7 @@ import type { GridControls } from "../useGrid";
 import { gridNotice, gridTagFor } from "../viewModel/grid";
 import { analysisMessage, seasonPhase } from "../viewModel/seasonPhase";
 import { forecastDisplay } from "../viewModel/raceForecast";
+import type { TowerTab } from "../viewModel/tower";
 import type { AccessVerdict } from "../viewModel/access";
 import { combineOddsStates, formWeightFor, type OddsTable } from "../viewModel/odds";
 import type { Workspace, WorkspaceMessage } from "../viewModel/workspace";
@@ -53,16 +54,24 @@ export interface AnalysisRailProps {
   dispatch: Dispatch<WorkspaceMessage>;
   /** Called whenever the projected WDC odds result changes. Used by the export button in ScenarioStrip. */
   onOddsResult?: (result: OddsResult | null) => void;
+  /** Currently active standings tab (WDC/WCC). Switching the tower syncs Possible? and Likely? to match. */
+  standingsTab?: TowerTab;
   /** Which starting grid is in use, and the notice's buttons. Without it the grid tag and notice are not shown. */
   grid?: { controls: GridControls; canWrite: boolean; verdict: AccessVerdict };
 }
 
-export function AnalysisRail({ state, workspace, dispatch, onOddsResult, grid }: AnalysisRailProps) {
+export function AnalysisRail({ state, workspace, dispatch, standingsTab = "wdc", onOddsResult, grid }: AnalysisRailProps) {
   const [tab, setTab] = useState<AnalysisTab>("possible");
   // These live here, not in the panels, so they survive a switch to the other tab.
   const [formPercent, setFormPercent] = useState(FORM_WEIGHT_DEFAULT);
-  const [table, setTable] = useState<OddsTable>("wdc");
-  const [subject, setSubject] = useState<PathSubject>("wdc");
+  const [table, setTable] = useState<OddsTable>(standingsTab);
+  const [subject, setSubject] = useState<PathSubject>(standingsTab);
+
+  // Sync the right rail whenever the user switches the center tower between WDC and WCC.
+  useEffect(() => {
+    setTable(standingsTab);
+    setSubject(standingsTab);
+  }, [standingsTab]);
 
   const phaseMessage = analysisMessage(seasonPhase(state));
   // Before the first race there is nothing to compute for the two title panels (the Race tab still works).

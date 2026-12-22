@@ -65,7 +65,16 @@ const strip = (): Strip =>
   }) as unknown as Strip;
 const saved = { id: "a", name: "One", season: 2026, asOfRound: 16, locks: {}, valid: true, stale: false, createdAt: "", updatedAt: "" };
 const render = (a: AccessInfo, s: ScenarioStore) =>
-  renderToStaticMarkup(<ScenarioStrip state={state} workspace={initialWorkspace(state)} store={s} strip={strip()} access={a} />);
+  renderToStaticMarkup(
+    <ScenarioStrip
+      state={state}
+      workspace={initialWorkspace(state)}
+      store={s}
+      strip={strip()}
+      access={a}
+      defaultShareOpen={true}
+    />,
+  );
 
 describe("words", () => {
   test("Imported N, skipped M", () => {
@@ -181,6 +190,14 @@ describe("api client", () => {
 });
 
 describe("strip buttons", () => {
+  test("collapsed by default behind Share & export so the footer stays one row", () => {
+    const html = renderToStaticMarkup(
+      <ScenarioStrip state={state} workspace={initialWorkspace(state)} store={store()} strip={strip()} access={access()} />,
+    );
+    expect(html).toContain("Share &amp; export");
+    expect(html).not.toContain("Export scenarios");
+  });
+
   test("both buttons are there, with a hidden file picker for JSON", () => {
     const html = render(access(), store({ scenarios: [saved] as never }));
     expect(html).toContain("Export scenarios");

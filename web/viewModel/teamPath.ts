@@ -16,7 +16,7 @@ import {
 import { finalHeadline, isFinal } from "./seasonPhase";
 import { DIFFICULTY_BANDS, type DifficultyBands } from "../config";
 import { MAX_CONTENDERS, contenderPool } from "./contenders";
-import { buildMeter, type DifficultyMeter } from "./path";
+import { buildMeter, headlineFor, plural, type DifficultyMeter } from "./path";
 
 export interface TeamPathView {
   team: string;
@@ -35,8 +35,6 @@ export interface TeamPathView {
   /** The easiest winning path, ready to load into the sandbox. Null when there is none. */
   easiest: Scenario | null;
 }
-
-const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export function describeTeamOneTwos(minOneTwos: { total: number; races: number; sprints: number }): string {
   if (minOneTwos.total === 0) {
@@ -60,15 +58,6 @@ export function describeTeamRivalBudget(winner: string, rival: string, budget: n
       ? "only if they finish outside the points in every session"
       : `never better than P${paceLimit} and P${paceLimit + 1} in every session`;
   return `${lead} can score at most ${plural(budget, "more point", "more points")}, and ${tail}.`;
-}
-
-function headlineFor(name: string, verdict: TitleStatus, isLeader: boolean, toClinch: number | null): string {
-  if (verdict === "eliminated") return `${name} cannot win the constructors' title any more.`;
-  if (verdict === "clinched") return `${name} has clinched the constructors' title.`;
-  if (isLeader && toClinch !== null) {
-    return `${name} lead. ${plural(toClinch, "more point clinches", "more points clinch")} the constructors' title, if every rival scores the maximum.`;
-  }
-  return `${name} can still win the constructors' title.`;
 }
 
 /** Everything the "Possible?" panel shows for one team, with the owner's locks taken into account. */
@@ -106,7 +95,7 @@ export function buildTeamPathView(
     isLeader,
     headline: isFinal(state)
       ? finalHeadline(name, "team", (computeConstructorStandings(state, scenario).findIndex((r) => r.id === team) + 1) || 1, result.points)
-      : headlineFor(name, result.verdict, isLeader, toClinch),
+      : headlineFor(name, result.verdict, isLeader, toClinch, "team"),
     meter,
     conditions,
     rivals,

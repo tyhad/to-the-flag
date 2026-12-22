@@ -78,7 +78,7 @@ export function buildMeter(
   };
 }
 
-const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export function describeMinWins(minWins: { total: number; races: number; sprints: number }): string {
   if (minWins.total === 0) return "No wins needed: P2 in every session is enough if every rival scores nothing.";
@@ -116,13 +116,21 @@ export function sameScenario(a: Scenario, b: Scenario): boolean {
   return normal(a) === normal(b);
 }
 
-function headlineFor(name: string, verdict: TitleStatus, isLeader: boolean, toClinch: number | null): string {
-  if (verdict === "eliminated") return `${name} cannot win the title any more.`;
-  if (verdict === "clinched") return `${name} has clinched the title.`;
+export function headlineFor(
+  name: string,
+  verdict: TitleStatus,
+  isLeader: boolean,
+  toClinch: number | null,
+  subject: "driver" | "team" = "driver",
+): string {
+  const title = subject === "team" ? "constructors' title" : "title";
+  const verb = subject === "team" ? "lead" : "leads";
+  if (verdict === "eliminated") return `${name} cannot win the ${title} any more.`;
+  if (verdict === "clinched") return `${name} has clinched the ${title}.`;
   if (isLeader && toClinch !== null) {
-    return `${name} leads. ${plural(toClinch, "more point clinches", "more points clinch")} the title, if every rival scores the maximum.`;
+    return `${name} ${verb}. ${plural(toClinch, "more point clinches", "more points clinch")} the ${title}, if every rival scores the maximum.`;
   }
-  return `${name} can still win the title.`;
+  return `${name} can still win the ${title}.`;
 }
 
 /** Everything the "Possible?" panel shows for one driver, with the owner's locks taken into account. */

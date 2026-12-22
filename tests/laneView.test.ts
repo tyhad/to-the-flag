@@ -176,6 +176,14 @@ describe("laneModel: contenders", () => {
     expect(model.axisMax).toBe(130);
   });
 
+  test("when every shown driver's base exceeds finishAt, axisMin still includes finishAt", () => {
+    const model = laneModel(decided(), undefined, ["AAA"]);
+    expect(model.finishAt).toBe(98);
+    expect(model.lanes[0]!.base).toBe(100);
+    expect(model.axisMin).toBeLessThanOrEqual(model.finishAt);
+    expect(laneX(model.finishAt, model, 400, 20, 20)).toBeGreaterThan(20);
+  });
+
   test("lanes follow the table, not the order the contenders were listed, and unknown codes are skipped", () => {
     const model = laneModel(four(), undefined, ["DDD", "ZZZ", "AAA"]);
     expect(model.lanes.map((l) => l.driver)).toEqual(["AAA", "DDD"]);

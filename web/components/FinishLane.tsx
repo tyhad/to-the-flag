@@ -8,8 +8,8 @@ import { formatPoints } from "../viewModel/tower";
 
 /** Width of the label column (6rem) and the room kept free at each end of the track. */
 const LABEL_W = 96;
-const PAD_L = 8;
-const PAD_R = 14;
+const PAD_L = 20;
+const PAD_R = 20;
 /** A multiple of the 8px chequer cell, so the line stays unbroken from one lane to the next. */
 const ROW_H = 32;
 const CELL = 8;

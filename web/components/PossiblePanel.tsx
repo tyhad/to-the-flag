@@ -2,9 +2,8 @@ import { useRef, type Dispatch } from "react";
 import type { SeasonState } from "../../engine";
 import { tabDirection, useViewReveal } from "../motion";
 import type { Workspace, WorkspaceMessage } from "../viewModel/workspace";
-import { PathPanel } from "./PathPanel";
+import { PathPanel, TeamPathPanel } from "./PathPanel";
 import { Tabs, panelId, tabId, type TabItem } from "./Tabs";
-import { TeamPathPanel } from "./TeamPathPanel";
 
 export type PathSubject = "wdc" | "wcc";
 

@@ -117,7 +117,7 @@ export function Header({
         ) : null}
       </div>
       <div className="flex items-center gap-3">
-        {liveToggle ? (
+        {liveToggle && phase !== "complete" ? (
           <button
             type="button"
             aria-pressed={liveToggle.enabled}

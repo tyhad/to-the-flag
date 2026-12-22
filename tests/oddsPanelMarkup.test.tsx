@@ -40,10 +40,12 @@ describe("the Likely panel markup", () => {
     expect(html).toContain("as of Round 16");
   });
 
-  test("the Drivers/Teams switch is a labelled group of two toggle buttons, one pressed", () => {
-    expect(html).toMatch(/role="group" aria-label="Which title"/);
-    expect(count(html, /aria-pressed="true"/g)).toBe(1);
-    expect(count(html, /aria-pressed="false"/g)).toBe(1);
+  test("the Drivers/Constructors switch uses the shared tablist pattern, one selected", () => {
+    expect(html).toMatch(/role="tablist" aria-label="Which title"/);
+    expect(html).toContain(">Drivers<");
+    expect(html).toContain(">Constructors<");
+    expect(count(html, /aria-selected="true"/g)).toBe(1);
+    expect(count(html, /aria-selected="false"/g)).toBe(1);
   });
 
   test("every button is a plain button, so it never submits anything", () => {

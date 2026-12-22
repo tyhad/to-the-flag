@@ -22,16 +22,13 @@ import type { TowerTab } from "../viewModel/tower";
 import type { TitleInfoMode } from "../viewModel/titleInfo";
 import { exportCard, type CardSize } from "../exportCard";
 import { useExportTheme } from "../useExportTheme";
+import { EXPORT_BTN_PLAIN, EXPORT_BTN_PRIMARY, EXPORT_SELECT, usePictureExport } from "../usePictureExport";
 import { AlertIcon } from "./icons";
 import { Collapsible } from "./Collapsible";
 import { ExportThemeSwitch } from "./ExportThemeSwitch";
 import { ScenarioChip } from "./ScenarioChip";
 import { TokenDialog } from "./TokenDialog";
 
-const BTN = "type-label h-8 rounded-control border px-3 disabled:cursor-not-allowed";
-const BTN_PLAIN = `${BTN} border-line text-text-2 hover:border-accent-hover disabled:text-text-3 disabled:hover:border-line aria-disabled:cursor-not-allowed aria-disabled:text-text-3 aria-disabled:hover:border-line`;
-const BTN_PRIMARY = `${BTN} border-accent-fill bg-accent-fill text-text hover:bg-accent-fill-hover disabled:border-line disabled:bg-s2 disabled:text-text-3`;
-const SELECT = "type-body h-8 min-w-0 rounded-control border border-line bg-s2 px-2 text-text";
 const BANNER_TONE = { info: "text-text-2", warn: "text-yellow", error: "text-red" } as const;
 
 type FormMode = "idle" | "naming" | "renaming" | "deleting";
@@ -50,6 +47,8 @@ interface ScenarioStripProps {
   standingsTab?: TowerTab;
   /** Optional dispatcher so an inline Undo button can restore cleared locks. */
   dispatch?: Dispatch<WorkspaceMessage>;
+  /** Initial open state for the Share & export drawer. Defaults to false for a single-row footer. */
+  defaultShareOpen?: boolean;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -78,6 +77,7 @@ function ScenarioStripView({
   titleInfoMode,
   standingsTab = "wdc",
   dispatch,
+  defaultShareOpen = false,
 }: Omit<ScenarioStripProps, "access"> & { access: AccessInfo }) {
   const canWrite = access.canWrite;
 
@@ -89,7 +89,8 @@ function ScenarioStripView({
   const [exportPreset, setExportPreset] = useState<"10" | "12" | "all" | "custom">("12");
   const [customFrom, setCustomFrom] = useState<number>(1);
   const [customTo, setCustomTo] = useState<number>(12);
-  const [exporting, setExporting] = useState(false);
+  const [shareOpen, setShareOpen] = useState(defaultShareOpen);
+  const pictureExport = usePictureExport();
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
   const footerRef = useRef<HTMLElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -104,7 +105,9 @@ function ScenarioStripView({
 
   const lockCount = Object.keys(workspace.scenario.locks).length;
   const selected = store.scenarios.find((s) => s.id === strip.selectedId);
-  const chips = buildChips(state.asOfRound, store.scenarios, strip.selectedId, store.activeId, seasonPhase(state) === "complete", state.season);
+  const phase = seasonPhase(state);
+  const isComplete = phase === "complete";
+  const chips = buildChips(state.asOfRound, store.scenarios, strip.selectedId, store.activeId, isComplete, state.season);
   const selectedChip = chips.find((c) => c.selected && c.kind === "saved");
   // An invalid scenario cannot be loaded, so there is nothing for the sandbox to differ from.
   const dirty = selected?.valid ? isDirty(workspace.scenario, workspace.contenders, selected) : false;
@@ -169,8 +172,7 @@ function ScenarioStripView({
   }
 
   async function handleExport() {
-    setExporting(true);
-    try {
+    await pictureExport.run(async () => {
       const positionRange =
         exportPreset === "custom"
           ? { from: customFrom, to: customTo }
@@ -190,11 +192,7 @@ function ScenarioStripView({
         positionRange,
       );
       await exportCard(view, exportSize, exportTheme);
-    } catch {
-      // Silently ignore: browser may have blocked or canvas may not be available.
-    } finally {
-      setExporting(false);
-    }
+    }, "Picture exported.");
   }
 
   const exportReason = exportDisabledReason(store.scenarios.length);
@@ -243,9 +241,9 @@ function ScenarioStripView({
         placeholder="For example: Norris wins all"
         aria-invalid={formError ? true : undefined}
         aria-describedby={formError ? "scenario-name-error" : undefined}
-        className={`${SELECT} w-64`}
+        className={`${EXPORT_SELECT} w-64`}
       />
-      <button type="submit" disabled={store.busy || !canWrite} className={BTN_PRIMARY}>
+      <button type="submit" disabled={store.busy || !canWrite} className={EXPORT_BTN_PRIMARY}>
         {submitLabel}
       </button>
       <button
@@ -254,7 +252,7 @@ function ScenarioStripView({
           open("idle");
           settleFocus(openerRef.current);
         }}
-        className={BTN_PLAIN}
+        className={EXPORT_BTN_PLAIN}
       >
         Cancel
       </button>
@@ -298,15 +296,40 @@ function ScenarioStripView({
         </ul>
 
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Scenario actions">
-          <button type="button" aria-pressed={strip.compare.open} onClick={strip.toggleCompare} className={BTN_PLAIN}>
+          <button type="button" aria-pressed={strip.compare.open} onClick={strip.toggleCompare} className={EXPORT_BTN_PLAIN}>
             Compare
           </button>
+          <button
+            type="button"
+            aria-pressed={isLive}
+            aria-disabled={!canOverlay || store.busy}
+            onClick={() => {
+              if (canOverlay && !store.busy) void strip.toggleOverlay();
+            }}
+            title={overlayHint}
+            className={EXPORT_BTN_PLAIN}
+          >
+            {isLive ? "Stop showing on overlay" : "Show on overlay"}
+          </button>
+          <button
+            type="button"
+            aria-pressed={shareOpen}
+            onClick={() => setShareOpen((v) => !v)}
+            className={EXPORT_BTN_PLAIN}
+          >
+            Share & export
+          </button>
+        </div>
+      </div>
+
+      <Collapsible open={shareOpen}>
+        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2" role="group" aria-label="Share and export">
           <button
             type="button"
             disabled={lockCount === 0}
             onClick={() => void strip.copyLink()}
             title={lockCount === 0 ? "Lock a result first. A link to Base has nothing to share." : undefined}
-            className={BTN_PLAIN}
+            className={EXPORT_BTN_PLAIN}
           >
             Copy link
           </button>
@@ -316,7 +339,7 @@ function ScenarioStripView({
             aria-disabled={exportReason !== null}
             title={exportReason ?? "Saves every scenario of this season in one file."}
             onClick={handleExportFile}
-            className={BTN_PLAIN}
+            className={EXPORT_BTN_PLAIN}
           >
             Export scenarios
           </button>
@@ -328,7 +351,7 @@ function ScenarioStripView({
             onClick={() => {
               if (canWrite && !store.busy && store.status === "ready") fileInputRef.current?.click();
             }}
-            className={BTN_PLAIN}
+            className={EXPORT_BTN_PLAIN}
           >
             Import scenarios
           </button>
@@ -345,23 +368,11 @@ function ScenarioStripView({
               void handleImportFile(file);
             }}
           />
-          <button
-            type="button"
-            aria-pressed={isLive}
-            aria-disabled={!canOverlay || store.busy}
-            onClick={() => {
-              if (canOverlay && !store.busy) void strip.toggleOverlay();
-            }}
-            title={overlayHint}
-            className={BTN_PLAIN}
-          >
-            {isLive ? "Stop showing on overlay" : "Show on overlay"}
-          </button>
           <select
             aria-label="Export picture size"
             value={exportSize}
             onChange={(e) => setExportSize(e.target.value as CardSize)}
-            className={`${SELECT} h-8`}
+            className={EXPORT_SELECT}
           >
             <option value="feed">Feed 4:5 (1080×1350)</option>
             <option value="wide">Wide (1920×1080)</option>
@@ -370,7 +381,7 @@ function ScenarioStripView({
             aria-label="Export row count"
             value={exportPreset}
             onChange={(e) => setExportPreset(e.target.value as "10" | "12" | "all" | "custom")}
-            className={`${SELECT} h-8`}
+            className={EXPORT_SELECT}
           >
             <option value="10">Top 10</option>
             <option value="12">Top 12</option>
@@ -387,7 +398,7 @@ function ScenarioStripView({
                 value={customFrom}
                 onChange={(e) => setCustomFrom(Math.max(1, parseInt(e.target.value, 10) || 1))}
                 aria-label="From position"
-                className={`${SELECT} h-8 w-14 text-center`}
+                className={`${EXPORT_SELECT} w-14 text-center`}
               />
               <span className="type-label text-text-3">–</span>
               <span className="type-label text-text-2">P</span>
@@ -398,21 +409,21 @@ function ScenarioStripView({
                 value={customTo}
                 onChange={(e) => setCustomTo(Math.max(customFrom, parseInt(e.target.value, 10) || customFrom))}
                 aria-label="To position"
-                className={`${SELECT} h-8 w-14 text-center`}
+                className={`${EXPORT_SELECT} w-14 text-center`}
               />
             </div>
           ) : null}
           <ExportThemeSwitch theme={exportTheme} onChange={setExportTheme} />
           <button
             type="button"
-            disabled={exporting}
+            disabled={pictureExport.exporting}
             onClick={() => void handleExport()}
-            className={BTN_PLAIN}
+            className={EXPORT_BTN_PLAIN}
           >
-            {exporting ? "Exporting…" : "Export picture"}
+            {pictureExport.exporting ? "Exporting…" : "Export picture"}
           </button>
         </div>
-      </div>
+      </Collapsible>
 
       {!canWrite && access.verdict === "needs-token" ? (
         <div className="flex flex-wrap items-center gap-2">
@@ -422,7 +433,7 @@ function ScenarioStripView({
           <button
             type="button"
             onClick={access.openDialog}
-            className={`${BTN_PLAIN} h-7 py-0 text-xs`}
+            className={EXPORT_BTN_PLAIN}
           >
             Enter token
           </button>
@@ -442,7 +453,7 @@ function ScenarioStripView({
             id="compare-left"
             value={strip.compare.left}
             onChange={(e) => strip.setCompareSide("left", e.target.value)}
-            className={SELECT}
+            className={EXPORT_SELECT}
           >
             {options.map((o) => (
               <option key={o.id} value={o.id}>
@@ -457,7 +468,7 @@ function ScenarioStripView({
             id="compare-right"
             value={strip.compare.right}
             onChange={(e) => strip.setCompareSide("right", e.target.value)}
-            className={SELECT}
+            className={EXPORT_SELECT}
           >
             {options.map((o) => (
               <option key={o.id} value={o.id}>
@@ -486,7 +497,7 @@ function ScenarioStripView({
                 open("idle");
                 void strip.removeSelected().then(() => settleFocus(null));
               }}
-              className={BTN_PRIMARY}
+              className={EXPORT_BTN_PRIMARY}
             >
               Delete
             </button>
@@ -497,7 +508,7 @@ function ScenarioStripView({
                 open("idle");
                 settleFocus(openerRef.current);
               }}
-              className={BTN_PLAIN}
+              className={EXPORT_BTN_PLAIN}
             >
               Keep it
             </button>
@@ -527,7 +538,7 @@ function ScenarioStripView({
                   onClick={() => {
                     if (!store.busy && canWrite) void strip.saveChanges().then(() => settleFocus(null));
                   }}
-                  className={`${BTN_PRIMARY} aria-disabled:cursor-not-allowed`}
+                  className={`${EXPORT_BTN_PRIMARY} aria-disabled:cursor-not-allowed`}
                 >
                   Save changes
                 </button>
@@ -538,7 +549,7 @@ function ScenarioStripView({
                 disabled={!canWrite}
                 title={!canWrite ? readOnlyNotice : undefined}
                 onClick={() => open("renaming", selected.name)}
-                className={BTN_PLAIN}
+                className={EXPORT_BTN_PLAIN}
               >
                 Rename
               </button>
@@ -548,7 +559,7 @@ function ScenarioStripView({
                 disabled={!canWrite}
                 title={!canWrite ? readOnlyNotice : undefined}
                 onClick={() => open("deleting")}
-                className={BTN_PLAIN}
+                className={EXPORT_BTN_PLAIN}
               >
                 Delete
               </button>
@@ -562,17 +573,23 @@ function ScenarioStripView({
                 disabled={store.status !== "ready" || !canWrite}
                 title={!canWrite ? readOnlyNotice : undefined}
                 onClick={() => open("naming")}
-                className={BTN_PRIMARY}
+                className={EXPORT_BTN_PRIMARY}
               >
                 Save as new scenario
               </button>
             </>
           ) : store.scenarios.length === 0 ? (
             <p className="type-body text-text-2">
-              No saved scenarios yet. Lock a result, then save the scenario to compare it later.
+              {isComplete
+                ? "Season complete. Export final standings or inspect saved scenarios."
+                : "No saved scenarios yet. Lock a result, then save the scenario to compare it later."}
             </p>
           ) : (
-            <p className="type-body text-text-2">Base shows the real results. Pick a scenario, or lock a result.</p>
+            <p className="type-body text-text-2">
+              {isComplete
+                ? "Season complete. Base shows the final results."
+                : "Base shows the real results. Pick a scenario, or lock a result."}
+            </p>
           )}
         </div>
       ) : null}
@@ -668,6 +685,24 @@ function ScenarioStripView({
           ) : null}
         </div>
       ) : null}
+      {pictureExport.error || pictureExport.notice ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p
+            role={pictureExport.error ? "alert" : "status"}
+            className={`type-note inline-flex items-center gap-1 ${pictureExport.error ? "text-red" : "text-text-2"}`}
+          >
+            {pictureExport.error ? <AlertIcon /> : null}
+            {pictureExport.error ?? pictureExport.notice}
+          </p>
+          <button
+            type="button"
+            onClick={pictureExport.clearFeedback}
+            className="type-note text-text-2 underline hover:text-text"
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
       {strip.manualLink ? (
         <div className="flex items-center gap-2">
           <label htmlFor="manual-link" className="type-label text-text-2">
@@ -678,7 +713,7 @@ function ScenarioStripView({
             readOnly
             value={strip.manualLink}
             onFocus={(e) => e.currentTarget.select()}
-            className={`${SELECT} w-full max-w-xl`}
+            className={`${EXPORT_SELECT} w-full max-w-xl`}
           />
         </div>
       ) : null}

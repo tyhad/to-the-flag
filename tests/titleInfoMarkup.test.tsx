@@ -7,7 +7,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { StandingsPanel } from "../web/components/StandingsPanel";
 import { TitleInfoSwitch } from "../web/components/TitleInfoSwitch";
 import { Tower } from "../web/components/Tower";
-import { TOWER_COLUMNS, TOWER_COLUMNS_PLAIN } from "../web/components/TowerRow";
+import {
+  TOWER_COLUMNS,
+  TOWER_COLUMNS_COMPACT,
+  TOWER_COLUMNS_PLAIN,
+  TOWER_COLUMNS_PLAIN_COMPACT,
+} from "../web/components/TowerRow";
 import { useTitleInfo } from "../web/useTitleInfo";
 import { TITLE_INFO_STORAGE_KEY, type TitleInfoMode, type TitleInfoStorage } from "../web/viewModel/titleInfo";
 import { buildTowerRows } from "../web/viewModel/tower";
@@ -144,9 +149,11 @@ describe("Tower with the title info hidden", () => {
   });
 
   test("rows use the four-column template, not the six-column one", () => {
-    expect(html).toContain(TOWER_COLUMNS_PLAIN);
+    expect(html).toContain(TOWER_COLUMNS_PLAIN_COMPACT);
+    expect(html).not.toContain(TOWER_COLUMNS_COMPACT);
     expect(html).not.toContain(TOWER_COLUMNS);
     expect(TOWER_COLUMNS_PLAIN.replace(/^grid-cols-\[|\]$/g, "").split("_")).toHaveLength(4);
+    expect(TOWER_COLUMNS_PLAIN_COMPACT.replace(/^grid-cols-\[|\]$/g, "").split("_")).toHaveLength(4);
   });
 
   test("nothing is struck through", () => {
@@ -157,7 +164,7 @@ describe("Tower with the title info hidden", () => {
     const shown = renderToStaticMarkup(<Tower rows={rows} label="Drivers' championship" />);
     expect(shown).toContain(">No title<");
     expect(shown).toContain(">Best<");
-    expect(shown).toContain(TOWER_COLUMNS);
+    expect(shown).toContain(TOWER_COLUMNS_COMPACT);
   });
 });
 
