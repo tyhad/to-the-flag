@@ -16,60 +16,19 @@ export function TokenDialog({ open, onClose, onSubmit }: TokenDialogProps) {
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setToken("");
     setError(null);
     setBusy(false);
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-    });
+    const el = dialogRef.current;
+    if (el && !el.open && typeof el.showModal === "function") el.showModal();
     return () => {
-      const opener = openerRef.current;
-      openerRef.current = null;
-      if (opener && opener.isConnected) {
-        requestAnimationFrame(() => opener.focus());
-      }
+      if (el?.open) el.close();
     };
   }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-        return;
-      }
-      if (e.key === "Tab" && dialogRef.current) {
-        const focusables = Array.from(
-          dialogRef.current.querySelectorAll<HTMLElement>(
-            'button:not(:disabled), input:not(:disabled), [href], select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-          ),
-        );
-        if (focusables.length === 0) return;
-        const first = focusables[0]!;
-        const last = focusables[focusables.length - 1]!;
-        const active = document.activeElement;
-        if (e.shiftKey) {
-          if (active === first || !dialogRef.current.contains(active)) {
-            e.preventDefault();
-            last.focus();
-          }
-        } else if (active === last || !dialogRef.current.contains(active)) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -88,20 +47,21 @@ export function TokenDialog({ open, onClose, onSubmit }: TokenDialogProps) {
   }
 
   return (
-    <div
-      role="presentation"
+    <dialog
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="token-dialog-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-s0/80 p-4"
+      className="m-auto w-full max-w-md overflow-visible bg-transparent p-4 text-text backdrop:bg-s0/80"
     >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="token-dialog-title"
-        className="animate-dialog-in flex w-full max-w-md flex-col gap-4 rounded-panel border border-line bg-s1 p-5"
-      >
+      <div className="animate-dialog-in flex w-full flex-col gap-4 rounded-panel border border-line bg-s1 p-5">
         <div className="flex flex-col gap-1">
           <h2 id="token-dialog-title" className="type-title text-text">
             Enter write token
@@ -117,9 +77,9 @@ export function TokenDialog({ open, onClose, onSubmit }: TokenDialogProps) {
               Write token
             </label>
             <input
-              ref={inputRef}
               id="ttf-write-token-input"
               type="password"
+              autoFocus
               autoComplete="off"
               value={token}
               onChange={(e) => setToken(e.target.value)}
@@ -166,6 +126,6 @@ export function TokenDialog({ open, onClose, onSubmit }: TokenDialogProps) {
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }

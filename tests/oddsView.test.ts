@@ -19,7 +19,7 @@ import {
   snapFormPercent,
   whatIfNote,
 } from "../web/viewModel/odds";
-import { failOdds, initialOddsState, markCalculating, type OddsState } from "../web/viewModel/oddsRequests";
+import { failOdds, initialOddsState, markRequestCalculating, type OddsState } from "../web/viewModel/oddsRequests";
 import { makeState } from "./helpers";
 
 const fixture = JSON.parse(readFileSync(join(import.meta.dir, "fixtures", "season-2026-r16.json"), "utf8")) as SeasonState;
@@ -215,12 +215,12 @@ describe("combineOddsStates", () => {
   });
 
   test("calculating keeps the previous result, so it can be shown dimmed", () => {
-    const calc = markCalculating(ready(result));
+    const calc = markRequestCalculating(ready(result), { errorKind: null });
     expect(combineOddsStates(calc, null)).toMatchObject({ status: "calculating", result });
   });
 
   test("calculating when only the base is being recalculated", () => {
-    expect(combineOddsStates(ready(result), markCalculating(ready(result))).status).toBe("calculating");
+    expect(combineOddsStates(ready(result), markRequestCalculating(ready(result), { errorKind: null })).status).toBe("calculating");
   });
 
   test("an error in the odds is an error, and carries its kind", () => {

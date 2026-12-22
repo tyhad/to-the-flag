@@ -5,7 +5,7 @@
  */
 import { activeDrivers, forecastRace, type OddsParams, type RaceForecast, type SeasonState } from "../../engine";
 import type { OddsRequest, OddsResponse } from "./oddsRequests";
-import { answerOddsRequest, markRequestCalculating, markRequestIdle } from "./oddsRequests";
+import { answerOddsRequest } from "./oddsRequests";
 
 /** What the UI sends to the worker to ask for the next race's forecast. */
 export interface ForecastRequest {
@@ -74,16 +74,6 @@ export interface ForecastState {
 }
 
 export const initialForecastState: ForecastState = { status: "idle", forecast: null, error: null, durationMs: null };
-
-/** The inputs changed and a new calculation is due. Returns the same object if that is already the case. */
-export function markForecastCalculating(state: ForecastState): ForecastState {
-  return markRequestCalculating(state);
-}
-
-/** There is nothing to calculate (no grid yet, or the tab is not shown). */
-export function markForecastIdle(state: ForecastState): ForecastState {
-  return markRequestIdle(state);
-}
 
 /** A problem that did not come from a request, for example a worker that cannot start. */
 export function failForecast(state: ForecastState, message: string): ForecastState {

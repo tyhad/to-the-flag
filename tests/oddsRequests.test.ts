@@ -6,13 +6,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { computeOdds, type Scenario, type SeasonState } from "../engine";
 import {
-  OddsRequestTracker,
   answerOddsRequest,
   applyOddsResponse,
   failOdds,
   initialOddsState,
-  markCalculating,
-  markIdle,
+  markRequestCalculating,
+  markRequestIdle,
   type OddsRequest,
   type OddsResponse,
   type OddsState,
@@ -22,39 +21,8 @@ const state = JSON.parse(readFileSync(join(import.meta.dir, "fixtures", "season-
 const FAST = { nSims: 300, seed: 1 };
 const request = (id: number, extra: Partial<OddsRequest> = {}): OddsRequest => ({ id, state, params: FAST, ...extra });
 const ok = (id: number) => answerOddsRequest(request(id)) as Extract<OddsResponse, { result: unknown }>;
-
-// ---------- which request is the latest ----------
-
-describe("OddsRequestTracker", () => {
-  test("every request gets a new, higher id", () => {
-    const t = new OddsRequestTracker();
-    const ids = [t.issue(), t.issue(), t.issue()];
-    expect(ids[1]).toBeGreaterThan(ids[0]!);
-    expect(ids[2]).toBeGreaterThan(ids[1]!);
-    expect(t.latestId).toBe(ids[2]!);
-  });
-
-  test("only the latest id is current", () => {
-    const t = new OddsRequestTracker();
-    const a = t.issue();
-    expect(t.isCurrent(a)).toBe(true);
-    const b = t.issue();
-    expect(t.isCurrent(a)).toBe(false);
-    expect(t.isCurrent(b)).toBe(true);
-  });
-
-  test("invalidate makes every request so far out of date, and a new one is still possible", () => {
-    const t = new OddsRequestTracker();
-    const a = t.issue();
-    t.invalidate();
-    expect(t.isCurrent(a)).toBe(false);
-    expect(t.isCurrent(t.issue())).toBe(true);
-  });
-
-  test("nothing is current before the first request", () => {
-    expect(new OddsRequestTracker().isCurrent(0)).toBe(false);
-  });
-});
+const markCalculating = (s: OddsState) => markRequestCalculating(s, { errorKind: null });
+const markIdle = (s: OddsState) => markRequestIdle(s, { errorKind: null });
 
 // ---------- the state the UI shows ----------
 
@@ -128,24 +96,24 @@ describe("applyOddsResponse", () => {
   });
 
   test("answers that arrive out of order: only the newest one counts", () => {
-    const tracker = new OddsRequestTracker();
-    const first = tracker.issue();
-    const second = tracker.issue();
+    let latestId = 0;
+    const first = ++latestId;
+    const second = ++latestId;
     let s: OddsState = markCalculating(initialOddsState);
     // the answer to the second request arrives first, then the late answer to the first
-    s = applyOddsResponse(s, { id: second, result: ok(second).result, ms: 1 }, tracker.latestId);
+    s = applyOddsResponse(s, { id: second, result: ok(second).result, ms: 1 }, latestId);
     const winner = s.result;
-    s = applyOddsResponse(s, { id: first, result: ok(first).result, ms: 1 }, tracker.latestId);
+    s = applyOddsResponse(s, { id: first, result: ok(first).result, ms: 1 }, latestId);
     expect(s.status).toBe("ready");
     expect(s.result).toBe(winner);
   });
 
   test("a response that arrives after the inputs went away is dropped", () => {
-    const tracker = new OddsRequestTracker();
-    const id = tracker.issue();
-    tracker.invalidate();
+    let latestId = 0;
+    const id = ++latestId;
+    latestId++;
     const idle = markIdle(markCalculating(initialOddsState));
-    expect(applyOddsResponse(idle, { id, result, ms: 1 }, tracker.latestId)).toBe(idle);
+    expect(applyOddsResponse(idle, { id, result, ms: 1 }, latestId)).toBe(idle);
   });
 });
 

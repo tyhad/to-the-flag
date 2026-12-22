@@ -4,12 +4,8 @@ import type { SeasonState } from "../../engine";
 import { useViewReveal } from "../motion";
 import type { TowerTab } from "../viewModel/tower";
 import { canUndo, initialWorkspace, workspaceReducer } from "../viewModel/workspace";
-import {
-  readTitleInfo,
-  resolveTitleInfoStorage,
-  writeTitleInfo,
-  type TitleInfoMode,
-} from "../viewModel/titleInfo";
+import { resolveBrowserStorage } from "../viewModel/guards";
+import { readTitleInfo, writeTitleInfo, type TitleInfoMode } from "../viewModel/titleInfo";
 import { useAccess } from "../useAccess";
 import { useGrid } from "../useGrid";
 import { useScenarioStore } from "../useScenarioStore";
@@ -146,11 +142,11 @@ function Loaded({
   const grid = useGrid(reloadSeason);
   // The "Title info" choice is shared by the table and the PNG card.
   const [titleInfo, setTitleInfoState] = useState<TitleInfoMode>(() =>
-    readTitleInfo(resolveTitleInfoStorage()),
+    readTitleInfo(resolveBrowserStorage("local")),
   );
   const setTitleInfo = useCallback((next: TitleInfoMode) => {
     setTitleInfoState(next);
-    writeTitleInfo(next, resolveTitleInfoStorage());
+    writeTitleInfo(next, resolveBrowserStorage("local"));
   }, []);
 
   // Latest WDC odds result from the "Likely?" tab — null until the tab is opened and odds arrive.

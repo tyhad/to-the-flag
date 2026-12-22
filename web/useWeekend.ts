@@ -161,10 +161,6 @@ export function useWeekend() {
     setRaceSessionKey(null);
   }, []);
 
-  const setRound = useCallback((nextRound: number) => {
-    setRoundNoState(nextRound);
-  }, []);
-
   const effectiveGpRace = useMemo(() => {
     if (!gpRaceSession) return IDLE;
     if (race.status === "ready" && race.data?.session.sessionKey === gpRaceSession.sessionKey) {
@@ -194,7 +190,7 @@ export function useWeekend() {
       qualiSession,
     },
     setSeason,
-    setRound,
+    setRound: setRoundNoState,
     setTab,
     setPracticeSessionKey,
     setRaceSessionKey,

@@ -34,29 +34,6 @@ export function answerOddsRequest(request: OddsRequest, now: () => number = () =
   }
 }
 
-/** Hands out request ids and knows which one is the latest. */
-export class OddsRequestTracker {
-  private latest = 0;
-
-  get latestId(): number {
-    return this.latest;
-  }
-
-  /** A new request: from now on every older one is out of date. */
-  issue(): number {
-    return ++this.latest;
-  }
-
-  isCurrent(id: number): boolean {
-    return id === this.latest && id > 0;
-  }
-
-  /** The inputs went away (or the hook is closing): answers still on their way are out of date. */
-  invalidate(): void {
-    this.latest++;
-  }
-}
-
 export type OddsStatus = "idle" | "calculating" | "ready" | "error";
 
 export interface OddsState {
@@ -86,16 +63,6 @@ export function markRequestIdle<T extends { status: string; error: string | null
 ): T {
   if (state.status === "idle") return state;
   return { ...state, status: "idle", error: null, ...extra };
-}
-
-/** The inputs changed and a new calculation is due. Returns the same object if that is already the case. */
-export function markCalculating(state: OddsState): OddsState {
-  return markRequestCalculating(state, { errorKind: null });
-}
-
-/** There is nothing to calculate (no season yet, or the feature is off). */
-export function markIdle(state: OddsState): OddsState {
-  return markRequestIdle(state, { errorKind: null });
 }
 
 /** A problem that did not come from a request, for example a worker that cannot start. */

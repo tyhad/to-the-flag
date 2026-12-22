@@ -8,7 +8,7 @@ import {
   buildBrandLockupCommands,
   buildCanvasBgCommands,
   buildEditorialFooterCommands,
-  buildMonoPillCommands,
+  buildPillCommands,
   cardDimensions,
   exportPalette,
   truncate,
@@ -292,7 +292,7 @@ export function buildGridCard(view: GridCardView, size: CardSize, theme: ExportT
 
   // Top brand bar: [Chicane Mark] TYHAD + Round pill (+ optional range pill)
   commands.push(...buildBrandLockupCommands(leftX, brandY, isWide ? 28 : 30, isWide ? 28 : 30, "left", theme));
-  const roundPill = buildMonoPillCommands(`Season ${view.season} · Round ${view.round}`, rightX, brandY, {
+  const roundPill = buildPillCommands(`Season ${view.season} · Round ${view.round}`, rightX, brandY, {
     fill: p.bgSurface,
     stroke: p.borderHairline,
     textColor: p.inkSecondary,
@@ -303,7 +303,7 @@ export function buildGridCard(view: GridCardView, size: CardSize, theme: ExportT
   commands.push(...roundPill.commands);
 
   if (view.range) {
-    const rangePill = buildMonoPillCommands(`${formatGridRange(view.range)} of ${view.rows.length}`, rightX - roundPill.width - 12, brandY, {
+    const rangePill = buildPillCommands(`${formatGridRange(view.range)} of ${view.rows.length}`, rightX - roundPill.width - 12, brandY, {
       fill: p.sageTint,
       stroke: p.sageBorder,
       textColor: p.accent,

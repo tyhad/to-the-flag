@@ -22,7 +22,7 @@ export interface GridInfo {
   differs: boolean;
 }
 
-import { isRecord, resolveBrowserStorage, type SimpleStorage } from "./guards";
+import { isRecord, type SimpleStorage } from "./guards";
 
 function isCodes(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === "string");
@@ -200,16 +200,8 @@ export function gridReducer(state: GridState, message: GridMessage): GridState {
 
 export const GRID_NOTICE_STORAGE_KEY = "ttf_grid_notice_dismissed";
 
-/** The part of `Storage` that is needed, so tests can pass a fake one. */
-export type GridNoticeStorage = SimpleStorage;
-
-/** The browser's localStorage, or undefined when there is none (server, tests) or it is blocked. */
-export function resolveGridNoticeStorage(): GridNoticeStorage | undefined {
-  return resolveBrowserStorage("local");
-}
-
 /** The remembered signature, or null. Missing, empty or unreadable storage gives null; never throws. */
-export function readDismissedGrid(storage: GridNoticeStorage | undefined): string | null {
+export function readDismissedGrid(storage: SimpleStorage | undefined): string | null {
   try {
     const value = storage?.getItem(GRID_NOTICE_STORAGE_KEY);
     return typeof value === "string" && value !== "" ? value : null;
@@ -219,7 +211,7 @@ export function readDismissedGrid(storage: GridNoticeStorage | undefined): strin
 }
 
 /** Remembers it. Missing or unwritable storage is ignored (the choice then lasts until the page is closed). */
-export function writeDismissedGrid(signature: string, storage: GridNoticeStorage | undefined): void {
+export function writeDismissedGrid(signature: string, storage: SimpleStorage | undefined): void {
   try {
     storage?.setItem(GRID_NOTICE_STORAGE_KEY, signature);
   } catch {

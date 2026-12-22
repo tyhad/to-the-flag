@@ -246,20 +246,22 @@ export function buildBrandLockupCommands(
   ];
 }
 
-interface PillOptions {
+export interface PillOptions {
   fill: string;
   stroke?: string;
   textColor: string;
   fontSize?: number;
   height?: number;
   padX?: number;
+  skewed?: boolean;
 }
 
-function buildPillCommands(
+/** Rounded mono context pill (or skewed -10deg badge when `skewed: true`) right-aligned at `rightX`, returning its width. */
+export function buildPillCommands(
   text: string,
   rightX: number,
   centerY: number,
-  opts: PillOptions & { skewed?: boolean },
+  opts: PillOptions,
 ): { commands: DrawCommand[]; width: number } {
   const fontSize = opts.fontSize ?? 14;
   const height = opts.height ?? 32;
@@ -295,26 +297,6 @@ function buildPillCommands(
       },
     ],
   };
-}
-
-/** Rounded mono context pill (e.g. "Season 2026 · Round 16") right-aligned at `rightX`, returning its width. */
-export function buildMonoPillCommands(
-  text: string,
-  rightX: number,
-  centerY: number,
-  opts: PillOptions,
-): { commands: DrawCommand[]; width: number } {
-  return buildPillCommands(text, rightX, centerY, opts);
-}
-
-/** Skewed (-10deg) Tyhad motorsport badge right-aligned to `rightX` and centered vertically at `centerY`. */
-export function buildSkewedBadgeCommands(
-  text: string,
-  rightX: number,
-  centerY: number,
-  opts: PillOptions,
-): { commands: DrawCommand[]; width: number } {
-  return buildPillCommands(text, rightX, centerY, { ...opts, skewed: true });
 }
 
 /** The credit line at the bottom of every card: a quiet lead-in and a brighter name. */
@@ -509,7 +491,7 @@ export function buildCard(view: CardView, size: CardSize, theme: ExportTheme = "
   commands.push(...buildBrandLockupCommands(leftX, brandY, isWide ? 28 : 30, isWide ? 28 : 30, "left", theme));
 
   const roundLabel = view.isFinal ? `Season ${view.season} · Final` : `Season ${view.season} · Round ${view.asOfRound}`;
-  const roundPill = buildMonoPillCommands(roundLabel, rightX, brandY, {
+  const roundPill = buildPillCommands(roundLabel, rightX, brandY, {
     fill: p.bgSurface,
     stroke: p.borderHairline,
     textColor: p.inkSecondary,
@@ -520,13 +502,14 @@ export function buildCard(view: CardView, size: CardSize, theme: ExportTheme = "
   commands.push(...roundPill.commands);
 
   if (view.hasOdds) {
-    const badge = buildSkewedBadgeCommands(view.isFinal ? "Final" : "Model estimate", rightX - roundPill.width - 14, brandY, {
+    const badge = buildPillCommands(view.isFinal ? "Final" : "Model estimate", rightX - roundPill.width - 14, brandY, {
       fill: p.sageTint,
       stroke: p.sageBorder,
       textColor: p.accent,
       fontSize: 14,
       height: 34,
       padX: 16,
+      skewed: true,
     });
     commands.push(...badge.commands);
   }

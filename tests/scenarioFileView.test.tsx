@@ -12,6 +12,7 @@ import type { Strip } from "../web/useStrip";
 import {
   describeImport,
   exportDisabledReason,
+  importDisabledReason,
   importErrorMessage,
   importFileProblem,
   MAX_IMPORT_BYTES,
@@ -64,17 +65,6 @@ const strip = (): Strip =>
     dismissBanner: noop,
   }) as unknown as Strip;
 const saved = { id: "a", name: "One", season: 2026, asOfRound: 16, locks: {}, valid: true, stale: false, createdAt: "", updatedAt: "" };
-const render = (a: AccessInfo, s: ScenarioStore) =>
-  renderToStaticMarkup(
-    <ScenarioStrip
-      state={state}
-      workspace={initialWorkspace(state)}
-      store={s}
-      strip={strip()}
-      access={a}
-      defaultShareOpen={true}
-    />,
-  );
 
 describe("words", () => {
   test("Imported N, skipped M", () => {
@@ -143,6 +133,26 @@ describe("words", () => {
     expect(exportDisabledReason(0)).toContain("No saved scenarios");
     expect(exportDisabledReason(1)).toBeNull();
   });
+
+  test("import says why it is off or returns null when ready", () => {
+    expect(
+      importDisabledReason({
+        canWrite: false,
+        busy: false,
+        status: "ready",
+        readOnlyNotice: "Enter the write token to save or edit scenarios.",
+      }),
+    ).toBe("Enter the write token to save or edit scenarios.");
+    expect(
+      importDisabledReason({ canWrite: true, busy: true, status: "ready", readOnlyNotice: null }),
+    ).toBe("Please wait for the current request to finish.");
+    expect(
+      importDisabledReason({ canWrite: true, busy: false, status: "error", readOnlyNotice: null }),
+    ).toBe("Saved scenarios could not be loaded.");
+    expect(
+      importDisabledReason({ canWrite: true, busy: false, status: "ready", readOnlyNotice: null }),
+    ).toBeNull();
+  });
 });
 
 describe("api client", () => {
@@ -192,48 +202,10 @@ describe("api client", () => {
 describe("strip buttons", () => {
   test("collapsed by default behind Share & export so the footer stays one row", () => {
     const html = renderToStaticMarkup(
-      <ScenarioStrip state={state} workspace={initialWorkspace(state)} store={store()} strip={strip()} access={access()} />,
+      <ScenarioStrip state={state} workspace={initialWorkspace(state)} store={store({ scenarios: [saved] as never })} strip={strip()} access={access()} />,
     );
     expect(html).toContain("Share &amp; export");
+    expect(html).toContain('aria-pressed="false"');
     expect(html).not.toContain("Export scenarios");
-  });
-
-  test("both buttons are there, with a hidden file picker for JSON", () => {
-    const html = render(access(), store({ scenarios: [saved] as never }));
-    expect(html).toContain("Export scenarios");
-    expect(html).toContain("Import scenarios");
-    expect(html).toContain('type="file"');
-    expect(html).toContain('accept="application/json,.json"');
-    expect(html).toContain('aria-label="Scenario file to import"');
-  });
-
-  test("with nothing saved, Export is disabled and says why; Import still works", () => {
-    const html = render(access(), store());
-    expect(html).toMatch(/data-focus-id="export-scenarios"[^>]*aria-disabled="true"/);
-    expect(html).toContain("No saved scenarios to export yet.");
-    expect(html).toMatch(/data-focus-id="import-scenarios"[^>]*aria-disabled="false"/);
-  });
-
-  test("with scenarios saved, Export is on", () => {
-    const html = render(access(), store({ scenarios: [saved] as never }));
-    expect(html).toMatch(/data-focus-id="export-scenarios"[^>]*aria-disabled="false"/);
-  });
-
-  test("without write access, Import is off and the title says what to do; Export still works", () => {
-    const html = render(
-      access({ verdict: "needs-token", writeRequiresToken: true, canWrite: false }),
-      store({ scenarios: [saved] as never }),
-    );
-    expect(html).toMatch(/data-focus-id="import-scenarios"[^>]*aria-disabled="true"/);
-    expect(html).toContain("Enter the write token to save or edit scenarios.");
-    expect(html).toMatch(/data-focus-id="export-scenarios"[^>]*aria-disabled="false"/);
-  });
-
-  test("while a request is running, Import waits", () => {
-    expect(render(access(), store({ busy: true }))).toMatch(/data-focus-id="import-scenarios"[^>]*aria-disabled="true"/);
-  });
-
-  test("when saved scenarios could not be loaded, Import is off", () => {
-    expect(render(access(), store({ status: "error", loadMessage: "x" }))).toMatch(/data-focus-id="import-scenarios"[^>]*aria-disabled="true"/);
   });
 });

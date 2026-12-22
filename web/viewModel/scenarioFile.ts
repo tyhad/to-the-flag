@@ -79,6 +79,19 @@ export function exportDisabledReason(savedCount: number): string | null {
   return savedCount === 0 ? "No saved scenarios to export yet." : null;
 }
 
+/** Why the Import button does nothing, or null when it is ready. */
+export function importDisabledReason(opts: {
+  canWrite: boolean;
+  busy: boolean;
+  status: string;
+  readOnlyNotice: string | null;
+}): string | null {
+  if (!opts.canWrite) return opts.readOnlyNotice ?? "Writing is not allowed right now.";
+  if (opts.busy) return "Please wait for the current request to finish.";
+  if (opts.status !== "ready") return "Saved scenarios could not be loaded.";
+  return null;
+}
+
 /** The text on the Import button's tooltip when writing is not possible, or the usual hint. */
 export const IMPORT_HINT =
   "Reads a file made by Export scenarios. Only scenarios of this season are kept, and a name already saved gets a number.";

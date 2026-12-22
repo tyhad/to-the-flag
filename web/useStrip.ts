@@ -99,26 +99,26 @@ export function useStrip(
           ? Object.keys(workspace.scenario.locks).length > 0
           : Boolean(selected?.valid && isDirty(workspace.scenario, workspace.contenders, selected));
 
+      const showUndoBanner = (label: string) =>
+        setBanner({
+          tone: "info",
+          text: `Switched to ${label}. Your previous locks can still be restored.`,
+          action: {
+            label: "Undo switch",
+            onClick: () => {
+              dispatch({ type: "undo" });
+              setSelectedId(prevSelectedId);
+              setBanner(null);
+            },
+          },
+        });
+
       if (id === null) {
         if (prevSelectedId === null && !hadUnsaved) return;
         dispatch({ type: "loadScenario", scenario: { locks: {} }, scope: "strip" });
         setSelectedId(null);
-        if (hadUnsaved) {
-          setBanner({
-            tone: "info",
-            text: "Switched to Base. Your previous locks can still be restored.",
-            action: {
-              label: "Undo switch",
-              onClick: () => {
-                dispatch({ type: "undo" });
-                setSelectedId(prevSelectedId);
-                setBanner(null);
-              },
-            },
-          });
-        } else {
-          setBanner(null);
-        }
+        if (hadUnsaved) showUndoBanner("Base");
+        else setBanner(null);
         return;
       }
       const saved = store.scenarios.find((s) => s.id === id);
@@ -144,22 +144,8 @@ export function useStrip(
         ...(saved.contenders ? { contenders: saved.contenders } : {}),
         scope: "strip",
       });
-      if (hadUnsaved && prevSelectedId !== id) {
-        setBanner({
-          tone: "info",
-          text: `Switched to "${saved.name}". Your previous locks can still be restored.`,
-          action: {
-            label: "Undo switch",
-            onClick: () => {
-              dispatch({ type: "undo" });
-              setSelectedId(prevSelectedId);
-              setBanner(null);
-            },
-          },
-        });
-      } else {
-        setBanner(null);
-      }
+      if (hadUnsaved && prevSelectedId !== id) showUndoBanner(`"${saved.name}"`);
+      else setBanner(null);
     },
     [dispatch, state, store.scenarios, say, selectedId, selected, workspace.scenario, workspace.contenders],
   );

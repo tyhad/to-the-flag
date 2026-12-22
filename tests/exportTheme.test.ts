@@ -5,12 +5,8 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ExportThemeSwitch } from "../web/components/ExportThemeSwitch";
-import {
-  EXPORT_THEMES,
-  nextExportTheme,
-  parseExportTheme,
-  themeFilenameSuffix,
-} from "../web/viewModel/exportTheme";
+import { EXPORT_THEMES, parseExportTheme, themeFilenameSuffix } from "../web/viewModel/exportTheme";
+import { nextRadioOption } from "../web/viewModel/radio";
 
 describe("exportTheme view-model", () => {
   test("parses stored theme safely, defaulting to dark", () => {
@@ -22,14 +18,14 @@ describe("exportTheme view-model", () => {
   });
 
   test("keyboard navigation moves between Dark and Light with arrows, Home and End", () => {
-    expect(nextExportTheme("dark", "ArrowRight")).toBe("light");
-    expect(nextExportTheme("light", "ArrowRight")).toBe("dark");
-    expect(nextExportTheme("dark", "ArrowLeft")).toBe("light");
-    expect(nextExportTheme("light", "ArrowUp")).toBe("dark");
-    expect(nextExportTheme("dark", "ArrowDown")).toBe("light");
-    expect(nextExportTheme("light", "Home")).toBe("dark");
-    expect(nextExportTheme("dark", "End")).toBe("light");
-    expect(nextExportTheme("dark", "Enter")).toBeNull();
+    expect(nextRadioOption(EXPORT_THEMES, "dark", "ArrowRight")).toBe("light");
+    expect(nextRadioOption(EXPORT_THEMES, "light", "ArrowRight")).toBe("dark");
+    expect(nextRadioOption(EXPORT_THEMES, "dark", "ArrowLeft")).toBe("light");
+    expect(nextRadioOption(EXPORT_THEMES, "light", "ArrowUp")).toBe("dark");
+    expect(nextRadioOption(EXPORT_THEMES, "dark", "ArrowDown")).toBe("light");
+    expect(nextRadioOption(EXPORT_THEMES, "light", "Home")).toBe("dark");
+    expect(nextRadioOption(EXPORT_THEMES, "dark", "End")).toBe("light");
+    expect(nextRadioOption(EXPORT_THEMES, "dark", "Enter")).toBeNull();
   });
 
   test("adds -light suffix only for light mode filenames", () => {

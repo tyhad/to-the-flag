@@ -5,11 +5,10 @@ import {
   gridSignature,
   initialGridState,
   readDismissedGrid,
-  resolveGridNoticeStorage,
   writeDismissedGrid,
-  type GridNoticeStorage,
   type GridState,
 } from "./viewModel/grid";
+import { resolveBrowserStorage, type SimpleStorage } from "./viewModel/guards";
 
 export interface GridControls {
   state: GridState;
@@ -29,9 +28,9 @@ const SAVE_REFRESH_FAILED = "The grid was saved, but the page could not refresh.
  * `refreshSeason` fetches the season again (it carries the grid the odds are computed with).
  * `storage` is only for tests; the page uses the browser's localStorage.
  */
-export function useGrid(refreshSeason: () => Promise<boolean>, storage?: GridNoticeStorage): GridControls {
+export function useGrid(refreshSeason: () => Promise<boolean>, storage?: SimpleStorage): GridControls {
   const [state, dispatch] = useReducer(gridReducer, undefined, () =>
-    initialGridState(readDismissedGrid(storage ?? resolveGridNoticeStorage())),
+    initialGridState(readDismissedGrid(storage ?? resolveBrowserStorage("local"))),
   );
 
   useEffect(() => {
@@ -48,7 +47,7 @@ export function useGrid(refreshSeason: () => Promise<boolean>, storage?: GridNot
   const signature = gridSignature(state.info);
   const keepMine = useCallback(() => {
     dispatch({ type: "keepMine" });
-    if (signature !== null) writeDismissedGrid(signature, storage ?? resolveGridNoticeStorage());
+    if (signature !== null) writeDismissedGrid(signature, storage ?? resolveBrowserStorage("local"));
   }, [signature, storage]);
 
   const chooseOpenF1 = useCallback(async () => {

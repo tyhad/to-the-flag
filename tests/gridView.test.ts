@@ -18,8 +18,8 @@ import {
   readDismissedGrid,
   writeDismissedGrid,
   type GridInfo,
-  type GridNoticeStorage,
 } from "../web/viewModel/grid";
+import type { SimpleStorage } from "../web/viewModel/guards";
 
 const OPEN_F1 = ["BBB", "AAA", "CCC"];
 
@@ -309,7 +309,7 @@ describe("the buttons' effects (gridReducer)", () => {
 describe("remembering 'Keep mine'", () => {
   const fake = (initial: Record<string, string> = {}) => {
     const data = { ...initial };
-    const storage: GridNoticeStorage = {
+    const storage: SimpleStorage = {
       getItem: (key) => data[key] ?? null,
       setItem: (key, value) => {
         data[key] = value;
@@ -317,7 +317,7 @@ describe("remembering 'Keep mine'", () => {
     };
     return { storage, data };
   };
-  const throwing: GridNoticeStorage = {
+  const throwing: SimpleStorage = {
     getItem: () => {
       throw new Error("blocked");
     },

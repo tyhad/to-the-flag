@@ -11,12 +11,11 @@ import {
   applyForecastResponse,
   failForecast,
   initialForecastState,
-  markForecastCalculating,
-  markForecastIdle,
   type ForecastData,
   type ForecastResponse,
   type ForecastState,
 } from "../web/viewModel/forecastRequests";
+import { markRequestCalculating, markRequestIdle } from "../web/viewModel/oddsRequests";
 
 const round16 = JSON.parse(readFileSync(join(import.meta.dir, "fixtures", "season-2026-r16.json"), "utf8")) as SeasonState;
 const racing = activeDrivers(round16);
@@ -111,29 +110,29 @@ describe("the forecast state", () => {
   });
 
   test("a new calculation is marked at once; marking again changes nothing", () => {
-    const calculating = markForecastCalculating(initialForecastState);
+    const calculating = markRequestCalculating(initialForecastState);
     expect(calculating.status).toBe("calculating");
-    expect(markForecastCalculating(calculating)).toBe(calculating);
+    expect(markRequestCalculating(calculating)).toBe(calculating);
   });
 
   test("the previous forecast stays while a new one is calculated", () => {
-    const calculating = markForecastCalculating(ofState({ status: "ready", forecast: data }));
+    const calculating = markRequestCalculating(ofState({ status: "ready", forecast: data }));
     expect(calculating.forecast).toBe(data);
   });
 
   test("the answer to the newest request is used", () => {
-    const state = applyForecastResponse(markForecastCalculating(initialForecastState), ready(7), 7);
+    const state = applyForecastResponse(markRequestCalculating(initialForecastState), ready(7), 7);
     expect(state).toEqual({ status: "ready", forecast: data, error: null, durationMs: 10 });
   });
 
   test("an answer to an older request changes nothing (stale response)", () => {
-    const calculating = markForecastCalculating(ofState({ status: "ready", forecast: data }));
+    const calculating = markRequestCalculating(ofState({ status: "ready", forecast: data }));
     expect(applyForecastResponse(calculating, ready(6), 7)).toBe(calculating);
     expect(applyForecastResponse(calculating, { id: 6, error: "x" }, 7)).toBe(calculating);
   });
 
   test("an error answer to the newest request keeps the last good forecast and reports the problem", () => {
-    const calculating = markForecastCalculating(ofState({ status: "ready", forecast: data, durationMs: 5 }));
+    const calculating = markRequestCalculating(ofState({ status: "ready", forecast: data, durationMs: 5 }));
     const failed = applyForecastResponse(calculating, { id: 8, error: "nSims must be a whole number" }, 8);
     expect(failed).toMatchObject({ status: "error", error: "nSims must be a whole number", forecast: data });
   });
@@ -141,17 +140,17 @@ describe("the forecast state", () => {
   test("a worker that cannot start is an error too, and a new calculation clears it", () => {
     const failed = failForecast(initialForecastState, "This browser could not start the background calculation.");
     expect(failed).toMatchObject({ status: "error", error: "This browser could not start the background calculation." });
-    expect(markForecastCalculating(failed)).toMatchObject({ status: "calculating", error: null });
+    expect(markRequestCalculating(failed)).toMatchObject({ status: "calculating", error: null });
   });
 
   test("nothing to calculate: idle, error cleared, the same object when already idle", () => {
-    expect(markForecastIdle(initialForecastState)).toBe(initialForecastState);
-    expect(markForecastIdle(failForecast(initialForecastState, "x"))).toMatchObject({ status: "idle", error: null });
+    expect(markRequestIdle(initialForecastState)).toBe(initialForecastState);
+    expect(markRequestIdle(failForecast(initialForecastState, "x"))).toMatchObject({ status: "idle", error: null });
   });
 
   test("the request ids work with the same tracker as the odds: only the latest is current", () => {
     // Out-of-order answers: 1 is slow, 2 is fast. Applying 2 then 1 must leave 2's result.
-    const first = markForecastCalculating(initialForecastState);
+    const first = markRequestCalculating(initialForecastState);
     const two = applyForecastResponse(first, ready(2), 2);
     const late = applyForecastResponse(two, ready(1, { ...data, nSims: 1 }), 2);
     expect(late).toBe(two);

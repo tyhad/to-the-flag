@@ -8,7 +8,7 @@ import {
   buildBrandLockupCommands,
   buildCanvasBgCommands,
   buildEditorialFooterCommands,
-  buildMonoPillCommands,
+  buildPillCommands,
   cardDimensions,
   exportPalette,
   truncate,
@@ -319,7 +319,7 @@ export function buildScheduleCard(view: ScheduleCardView, theme: ExportTheme = "
   const rightX = layout.panel.x + layout.panel.w;
   const brandY = layout.panel.y + 18;
 
-  const roundPill = buildMonoPillCommands(layout.mode.text, layout.mode.x, layout.mode.y, {
+  const roundPill = buildPillCommands(layout.mode.text, layout.mode.x, layout.mode.y, {
     fill: p.bgSurface,
     stroke: p.borderHairline,
     textColor: layout.mode.fill,

@@ -5,13 +5,28 @@ import { loadMessage, type SeasonLoad } from "../viewModel/season";
 import { seasonPhase as phaseOf, standingsHint, standingsMessage, type SeasonPhase } from "../viewModel/seasonPhase";
 import { buildCompareRows, type CompareSide } from "../viewModel/compare";
 import { buildTowerRows, type TowerTab } from "../viewModel/tower";
-import { DEFAULT_TITLE_INFO, titleInfoVisible, type TitleInfoMode } from "../viewModel/titleInfo";
+import {
+  DEFAULT_TITLE_INFO,
+  TITLE_INFO_LABEL,
+  TITLE_INFO_MODES,
+  TITLE_INFO_OPTION_HINTS,
+  TITLE_INFO_OPTION_LABELS,
+  titleInfoVisible,
+  type TitleInfoMode,
+} from "../viewModel/titleInfo";
 import { CompareTable } from "./CompareTable";
 import { EmptyState } from "./EmptyState";
 import { FinishLane } from "./FinishLane";
+import { SegmentedRadio } from "./SegmentedRadio";
 import { Tabs, panelId, tabId, type TabItem } from "./Tabs";
-import { TitleInfoSwitch } from "./TitleInfoSwitch";
 import { Tower } from "./Tower";
+
+const TITLE_INFO_LABEL_ID = "title-info-label";
+const TITLE_INFO_OPTIONS = TITLE_INFO_MODES.map((id) => ({
+  id,
+  label: TITLE_INFO_OPTION_LABELS[id],
+  hint: TITLE_INFO_OPTION_HINTS[id],
+}));
 
 const TABS: readonly TabItem<TowerTab>[] = [
   { id: "wdc", label: "WDC" },
@@ -103,7 +118,19 @@ export function StandingsPanel({
         ) : season.status === "ready" ? (
           <div className="flex flex-col gap-3">
             {hint ? <p className="type-body text-text-2">{hint}</p> : null}
-            {titleInfo ? <TitleInfoSwitch mode={titleInfo.mode} onChange={titleInfo.onChange} /> : null}
+            {titleInfo ? (
+              <div className="flex items-center gap-3">
+                <span id={TITLE_INFO_LABEL_ID} className="type-label text-text-2">
+                  {TITLE_INFO_LABEL}
+                </span>
+                <SegmentedRadio
+                  options={TITLE_INFO_OPTIONS}
+                  value={titleInfo.mode}
+                  onChange={titleInfo.onChange}
+                  ariaLabelledBy={TITLE_INFO_LABEL_ID}
+                />
+              </div>
+            ) : null}
             <Tower
               rows={rows}
               label={tab === "wdc" ? "Drivers' championship" : "Constructors' championship"}

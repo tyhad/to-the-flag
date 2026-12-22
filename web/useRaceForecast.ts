@@ -5,12 +5,11 @@ import {
   applyForecastResponse,
   failForecast,
   initialForecastState,
-  markForecastCalculating,
-  markForecastIdle,
   type ForecastRequest,
   type ForecastResponse,
   type ForecastState,
 } from "./viewModel/forecastRequests";
+import { markRequestCalculating, markRequestIdle } from "./viewModel/oddsRequests";
 
 export interface UseRaceForecastInput {
   state: SeasonState | null;
@@ -31,8 +30,8 @@ export function useRaceForecast({ state, params, enabled = true }: UseRaceForeca
     inputKey,
     initialState: initialForecastState,
     buildRequest: (id) => ({ id, kind: "forecast", state: state!, params }),
-    markIdle: markForecastIdle,
-    markCalculating: markForecastCalculating,
+    markIdle: markRequestIdle,
+    markCalculating: markRequestCalculating,
     applyResponse: applyForecastResponse,
     onError: failForecast,
   });

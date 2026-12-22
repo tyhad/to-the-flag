@@ -10,7 +10,7 @@ import {
   buildBrandLockupCommands,
   buildCanvasBgCommands,
   buildEditorialFooterCommands,
-  buildSkewedBadgeCommands,
+  buildPillCommands,
   cardDimensions,
   exportPalette,
   truncate,
@@ -326,13 +326,14 @@ export function buildPodiumCard(view: PodiumCardView, theme: ExportTheme = "dark
   const rightX = layout.panel.x + layout.panel.w;
   const brandY = layout.panel.y + 18;
 
-  const badge = buildSkewedBadgeCommands(layout.mode.text, layout.mode.x, layout.mode.y, {
+  const badge = buildPillCommands(layout.mode.text, layout.mode.x, layout.mode.y, {
     fill: view.mode === "prediction" ? p.sageTint : p.bgElevated,
     stroke: view.mode === "prediction" ? p.sageBorder : p.borderHairline,
     textColor: layout.mode.fill,
     fontSize: 14,
     height: 34,
     padX: 16,
+    skewed: true,
   });
 
   const commands: DrawCommand[] = [

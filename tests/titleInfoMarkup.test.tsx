@@ -5,7 +5,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StandingsPanel } from "../web/components/StandingsPanel";
-import { TitleInfoSwitch } from "../web/components/TitleInfoSwitch";
 import { Tower } from "../web/components/Tower";
 import {
   TOWER_COLUMNS,
@@ -13,7 +12,8 @@ import {
   TOWER_COLUMNS_PLAIN,
   TOWER_COLUMNS_PLAIN_COMPACT,
 } from "../web/components/TowerRow";
-import { TITLE_INFO_STORAGE_KEY, readTitleInfo, type TitleInfoMode, type TitleInfoStorage } from "../web/viewModel/titleInfo";
+import type { SimpleStorage } from "../web/viewModel/guards";
+import { TITLE_INFO_STORAGE_KEY, readTitleInfo, type TitleInfoMode } from "../web/viewModel/titleInfo";
 import { buildTowerRows } from "../web/viewModel/tower";
 import { makeState } from "./helpers";
 
@@ -39,7 +39,8 @@ const early = makeState({
 const noop = () => {};
 
 describe("TitleInfoSwitch", () => {
-  const render = (mode: TitleInfoMode) => renderToStaticMarkup(<TitleInfoSwitch mode={mode} onChange={noop} />);
+  const render = (mode: TitleInfoMode) =>
+    renderToStaticMarkup(<StandingsPanel season={{ status: "ready", state }} titleInfo={{ mode, onChange: noop }} />);
   const radios = (html: string) =>
     [...html.matchAll(/<button[^>]*role="radio"[^>]*>(.*?)<\/button>/g)].map((m) => ({
       tag: m[0],
@@ -91,12 +92,12 @@ describe("TitleInfoSwitch", () => {
 describe("title info storage defaults", () => {
   test("missing or blocked storage gives the default, auto", () => {
     expect(readTitleInfo(undefined)).toBe("auto");
-    const stored: TitleInfoStorage = {
+    const stored: SimpleStorage = {
       getItem: (key) => (key === TITLE_INFO_STORAGE_KEY ? "off" : null),
       setItem: () => {},
     };
     expect(readTitleInfo(stored)).toBe("off");
-    const blocked: TitleInfoStorage = {
+    const blocked: SimpleStorage = {
       getItem: () => {
         throw new Error("blocked");
       },

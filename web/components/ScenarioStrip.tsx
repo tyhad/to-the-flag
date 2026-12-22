@@ -9,6 +9,7 @@ import {
   IMPORT_HINT,
   describeImport,
   exportDisabledReason,
+  importDisabledReason,
   importFileProblem,
   type ImportReport,
 } from "../viewModel/scenarioFile";
@@ -47,8 +48,6 @@ interface ScenarioStripProps {
   standingsTab?: TowerTab;
   /** Optional dispatcher so an inline Undo button can restore cleared locks. */
   dispatch?: Dispatch<WorkspaceMessage>;
-  /** Initial open state for the Share & export drawer. Defaults to false for a single-row footer. */
-  defaultShareOpen?: boolean;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -77,7 +76,6 @@ function ScenarioStripView({
   titleInfoMode,
   standingsTab = "wdc",
   dispatch,
-  defaultShareOpen = false,
 }: Omit<ScenarioStripProps, "access"> & { access: AccessInfo }) {
   const canWrite = access.canWrite;
 
@@ -89,7 +87,7 @@ function ScenarioStripView({
   const [exportPreset, setExportPreset] = useState<"10" | "12" | "all" | "custom">("12");
   const [customFrom, setCustomFrom] = useState<number>(1);
   const [customTo, setCustomTo] = useState<number>(12);
-  const [shareOpen, setShareOpen] = useState(defaultShareOpen);
+  const [shareOpen, setShareOpen] = useState(false);
   const pictureExport = usePictureExport();
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
   const footerRef = useRef<HTMLElement>(null);
@@ -196,6 +194,12 @@ function ScenarioStripView({
   }
 
   const exportReason = exportDisabledReason(store.scenarios.length);
+  const importReason = importDisabledReason({
+    canWrite,
+    busy: store.busy,
+    status: store.status,
+    readOnlyNotice: readOnlyNotice ?? null,
+  });
 
   /** The server sends the file with a name and "attachment", so the browser saves it. A plain link does the work. */
   function handleExportFile() {
@@ -346,10 +350,10 @@ function ScenarioStripView({
           <button
             type="button"
             data-focus-id="import-scenarios"
-            aria-disabled={!canWrite || store.busy || store.status !== "ready"}
-            title={!canWrite ? readOnlyNotice : IMPORT_HINT}
+            aria-disabled={importReason !== null}
+            title={importReason ?? IMPORT_HINT}
             onClick={() => {
-              if (canWrite && !store.busy && store.status === "ready") fileInputRef.current?.click();
+              if (importReason === null) fileInputRef.current?.click();
             }}
             className={EXPORT_BTN_PLAIN}
           >

@@ -82,10 +82,6 @@ function flattenTeamStatus(rows: TeamStatusFeedRow[], n = 10): Record<string, st
   return result;
 }
 
-function computeEtag(content: string): string {
-  return `"${Bun.hash(content).toString(36)}"`;
-}
-
 export function createFeedRoutes(loader: SeasonLoader, db: ScenarioDatabase, oddsParams: Partial<OddsParams> = {}) {
   // Simulating takes a few hundred milliseconds, so each result is kept until the season file, the scenario or the
   // parameters change. The scenario's updated_at is its version.
@@ -103,9 +99,6 @@ export function createFeedRoutes(loader: SeasonLoader, db: ScenarioDatabase, odd
   };
 
   type FeedSet = { status?: number | string; headers: Record<string, string | number> };
-  const HANDLED = Symbol("handled");
-  const isHandled = (v: unknown): v is { [HANDLED]: true; body: unknown } =>
-    Boolean(v && typeof v === "object" && HANDLED in v);
   const withSeason = (
     set: FeedSet,
     build: (data: LoadedSeasonData) => unknown,
@@ -116,13 +109,14 @@ export function createFeedRoutes(loader: SeasonLoader, db: ScenarioDatabase, odd
       return { error: seasonRes.error, message: seasonRes.message };
     }
     const result = build(seasonRes.data);
-    if (isHandled(result)) return result.body;
-    set.headers["etag"] = computeEtag(JSON.stringify(result));
+    if (set.status === undefined || Number(set.status) < 400) {
+      set.headers["etag"] = `"${Bun.hash(JSON.stringify(result)).toString(36)}"`;
+    }
     return result;
   };
   const notFound = (set: FeedSet, message: string) => {
     set.status = 404;
-    return { [HANDLED]: true, body: { error: "not_found", message } };
+    return { error: "not_found", message };
   };
 
   return new Elysia({ prefix: "/api/feed" })

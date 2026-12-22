@@ -15,10 +15,7 @@ import {
   type RaceNeutralizationSpan,
   type RaceNeutralizationType,
 } from "../../engine/raceAnalysis";
-import type {
-  DriverH2hComparison,
-  SeasonH2hCatalog,
-} from "../../engine/seasonH2h";
+import type { SeasonH2hCatalog } from "../../engine/seasonH2h";
 import type {
   StandingsTrendResult,
   StandingsTrendSeries,
@@ -90,7 +87,6 @@ export type QualifyingResponse = QualifyingAnalysis & { weather: WeatherSummary 
 export type RaceResponse = RaceAnalysis & { weather: WeatherSummary };
 export type SeasonH2hResponse = SeasonH2hCatalog & {
   dataset: SeasonOverviewDataset;
-  selectedComparison?: DriverH2hComparison | null;
 };
 export type SeasonStandingsResponse = StandingsTrendResult;
 export type RaceDriverPreset = "top5" | "top10" | "podium" | "all";

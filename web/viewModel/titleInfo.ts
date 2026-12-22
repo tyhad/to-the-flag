@@ -7,8 +7,7 @@
  * passed in.
  */
 
-import { resolveBrowserStorage, type SimpleStorage } from "./guards";
-import { nextRadioOption } from "./radio";
+import type { SimpleStorage } from "./guards";
 
 export const TITLE_INFO_MODES = ["auto", "on", "off"] as const;
 export type TitleInfoMode = (typeof TITLE_INFO_MODES)[number];
@@ -33,21 +32,13 @@ export const TITLE_INFO_OPTION_HINTS: Record<TitleInfoMode, string> = {
   off: "Off: a plain standings table.",
 };
 
-/** The part of `Storage` the choice needs, so tests can pass a fake one. */
-export type TitleInfoStorage = SimpleStorage;
-
-/** The browser's localStorage, or undefined when there is none (server, tests) or it is blocked. */
-export function resolveTitleInfoStorage(): TitleInfoStorage | undefined {
-  return resolveBrowserStorage("local");
-}
-
 /** A stored or typed value as a mode; anything that is not one of the three gives the default. */
 export function parseTitleInfo(value: unknown): TitleInfoMode {
   return (TITLE_INFO_MODES as readonly unknown[]).includes(value) ? (value as TitleInfoMode) : DEFAULT_TITLE_INFO;
 }
 
 /** The remembered choice. Missing, invalid or unreadable storage gives the default; never throws. */
-export function readTitleInfo(storage: TitleInfoStorage | undefined): TitleInfoMode {
+export function readTitleInfo(storage: SimpleStorage | undefined): TitleInfoMode {
   try {
     return parseTitleInfo(storage?.getItem(TITLE_INFO_STORAGE_KEY));
   } catch {
@@ -56,7 +47,7 @@ export function readTitleInfo(storage: TitleInfoStorage | undefined): TitleInfoM
 }
 
 /** Remembers the choice. Missing or unwritable storage is ignored; never throws. */
-export function writeTitleInfo(mode: TitleInfoMode, storage: TitleInfoStorage | undefined): void {
+export function writeTitleInfo(mode: TitleInfoMode, storage: SimpleStorage | undefined): void {
   try {
     storage?.setItem(TITLE_INFO_STORAGE_KEY, mode);
   } catch {
@@ -73,9 +64,4 @@ export function titleInfoVisible(mode: TitleInfoMode, rows: readonly { readonly 
   if (mode === "on") return true;
   if (mode === "off") return false;
   return rows.some((row) => row.best >= 2);
-}
-
-/** The mode a key press on the switch moves to, or null when the key is not one the switch handles. */
-export function nextTitleInfo(current: TitleInfoMode, key: string): TitleInfoMode | null {
-  return nextRadioOption(TITLE_INFO_MODES, current, key);
 }
