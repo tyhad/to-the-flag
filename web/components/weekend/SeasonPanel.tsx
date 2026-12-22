@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { computeDriverH2h } from "../../../engine/seasonH2h";
+import { tabDirection, useViewReveal } from "../../motion";
 import { teamColorByName } from "../../theme/teams";
 import type { AsyncState } from "../../useWeekend";
 import {
@@ -16,7 +17,7 @@ import {
   type StandingsPreset,
 } from "../../viewModel/weekend";
 import { LineChart } from "../charts/LineChart";
-import { Tabs, type TabItem } from "../Tabs";
+import { Tabs, panelId, tabId, type TabItem } from "../Tabs";
 
 interface SeasonPanelProps {
   season: number | null;
@@ -59,6 +60,11 @@ function formatSignedAvg(val: number | null): string {
 
 export function SeasonPanel({ season, h2hState, standingsState }: SeasonPanelProps) {
   const [subTab, setSubTab] = useState<SeasonSubTab>("h2h");
+  const panelRef = useRef<HTMLDivElement>(null);
+  const prevIdx = useRef(0);
+  const curIdx = SUB_TABS.findIndex((t) => t.id === subTab);
+  useViewReveal(panelRef, subTab, tabDirection(prevIdx.current, curIdx));
+  prevIdx.current = curIdx;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
@@ -77,11 +83,18 @@ export function SeasonPanel({ season, h2hState, standingsState }: SeasonPanelPro
         ) : null}
       </div>
 
-      {subTab === "h2h" ? (
-        <H2hView state={h2hState} />
-      ) : (
-        <StandingsTrendView state={standingsState} />
-      )}
+      <div
+        ref={panelRef}
+        role="tabpanel"
+        id={panelId("weekend-season", subTab)}
+        aria-labelledby={tabId("weekend-season", subTab)}
+      >
+        {subTab === "h2h" ? (
+          <H2hView state={h2hState} />
+        ) : (
+          <StandingsTrendView state={standingsState} />
+        )}
+      </div>
     </div>
   );
 }

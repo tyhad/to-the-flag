@@ -95,7 +95,7 @@ export function PracticePanel({
               key={s.sessionKey}
               type="button"
               onClick={() => onSelectSession(s.sessionKey)}
-              className={`type-label h-8 rounded-control border px-3 ${
+              className={`type-label h-8 rounded-control border px-3 transition-colors duration-150 ${
                 s.sessionKey === selectedSessionKey
                   ? "border-accent bg-s2 text-text"
                   : "border-line text-text-2 hover:border-accent-hover"
@@ -178,7 +178,7 @@ export function PracticePanel({
                       key={c.compound}
                       type="button"
                       onClick={() => setSelectedCompound(c.compound)}
-                      className={`rounded-control border p-3 text-left ${
+                      className={`rounded-control border p-3 text-left transition-colors duration-150 ${
                         isActive ? "border-accent bg-s2" : "border-line bg-s0/40 hover:border-accent-hover"
                       }`}
                     >

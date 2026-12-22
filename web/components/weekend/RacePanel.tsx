@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutFlip } from "../../motion";
 import { teamColorByName } from "../../theme/teams";
 import type { AsyncState } from "../../useWeekend";
+import { Collapsible } from "../Collapsible";
 import {
   assignTeammateDash,
   buildNeutralizationBands,
@@ -72,6 +74,7 @@ export function RacePanel({
   const raceSessions = getRaceSessions(round);
   const data = state.data;
   const compareSectionRef = useRef<HTMLDivElement | null>(null);
+  const chartsWrapRef = useRef<HTMLDivElement | null>(null);
 
   const [selectedDrivers, setSelectedDrivers] = useState<number[]>([]);
   const [primaryChart, setPrimaryChart] = useState<RacePrimaryChart>("lapTime");
@@ -80,6 +83,8 @@ export function RacePanel({
   const [showStintTrend, setShowStintTrend] = useState(false);
   const [stintRangeOverrides, setStintRangeOverrides] = useState<Record<string, StintRangeOverride>>({});
   const [showAllStints, setShowAllStints] = useState(false);
+
+  useLayoutFlip(chartsWrapRef, primaryChart);
 
   // Reset driver selection and custom stint ranges whenever a new session loads.
   useEffect(() => {
@@ -348,7 +353,7 @@ export function RacePanel({
 
     if (chartId === "lapTime") {
       return (
-        <section key="lapTime" className="rounded-control bg-s2 p-4">
+        <section key="lapTime" data-flip-id="lapTime" className="rounded-control bg-s2 p-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h3 className="type-title text-text">Lap time progression</h3>
             <div className="flex flex-wrap items-center gap-2">
@@ -443,7 +448,7 @@ export function RacePanel({
             />
           )}
 
-          {showStintTrend && regressionsByDriver.length > 0 ? (
+          <Collapsible open={showStintTrend && regressionsByDriver.length > 0}>
             <div className="mt-3 rounded-control border border-line/60 bg-s1 p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <span className="type-label text-text-2">Per-stint regression (clean laps)</span>
@@ -469,7 +474,7 @@ export function RacePanel({
                       {group.stints.map((st) => (
                         <span
                           key={st.key}
-                          className={`inline-flex flex-wrap items-center gap-1.5 rounded-control border px-2 py-1 tabular-nums ${
+                          className={`inline-flex flex-wrap items-center gap-1.5 rounded-control border px-2 py-1 tabular-nums transition-colors duration-150 ${
                             st.isEdited
                               ? "border-accent bg-s2 text-text"
                               : "border-line/70 bg-s2/60 text-text-2"
@@ -496,7 +501,7 @@ export function RacePanel({
                             <button
                               type="button"
                               onClick={() => handleResetStintRange(st.key)}
-                              className="ml-0.5 rounded px-1 text-[13px] text-accent-text hover:bg-s1 hover:text-text"
+                              className="ml-0.5 rounded px-1 text-[13px] text-accent-text transition-colors duration-150 hover:bg-s1 hover:text-text"
                               title="Reset this stint to full clean lap range"
                               aria-label={`Reset ${st.driverAbbr} stint ${st.stintNumber} range`}
                             >
@@ -510,7 +515,7 @@ export function RacePanel({
                 ))}
               </div>
             </div>
-          ) : null}
+          </Collapsible>
 
           <p className="mt-2 text-[13px] text-text-3">
             {cleanLapsOnly
@@ -530,7 +535,7 @@ export function RacePanel({
 
     if (chartId === "position") {
       return (
-        <section key="position" className="rounded-control bg-s2 p-4">
+        <section key="position" data-flip-id="position" className="rounded-control bg-s2 p-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h3 className="type-title text-text">Position progression</h3>
             {!isPrimary ? (
@@ -568,7 +573,7 @@ export function RacePanel({
     }
 
     return (
-      <section key="gap" className="rounded-control bg-s2 p-4">
+      <section key="gap" data-flip-id="gap" className="rounded-control bg-s2 p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h3 className="type-title text-text">Gap to leader</h3>
           <div className="flex flex-wrap items-center gap-2">
@@ -813,15 +818,17 @@ export function RacePanel({
             </div>
           </section>
 
-          {renderChartSection(orderedCharts.primary, true)}
+          <div ref={chartsWrapRef} className="flex flex-col gap-4">
+            {renderChartSection(orderedCharts.primary, true)}
 
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            {renderChartSection(orderedCharts.secondary[0], false)}
-            {renderChartSection(orderedCharts.secondary[1], false)}
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              {renderChartSection(orderedCharts.secondary[0], false)}
+              {renderChartSection(orderedCharts.secondary[1], false)}
+            </div>
           </div>
 
-          {isRaceSession && showStrategyCompare ? (
-            <div ref={compareSectionRef}>
+          <div ref={compareSectionRef}>
+            <Collapsible open={Boolean(isRaceSession && showStrategyCompare)}>
               <StrategyComparisonCard
                 strategyState={strategyState}
                 raceData={data}
@@ -829,8 +836,8 @@ export function RacePanel({
                 onClose={() => onToggleStrategyCompare(false)}
                 onSwitchTab={onOpenStrategyTab}
               />
-            </div>
-          ) : null}
+            </Collapsible>
+          </div>
 
           <section className="rounded-control bg-s2 p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

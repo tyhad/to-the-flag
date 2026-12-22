@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 export interface TabItem<T extends string> {
   id: T;
@@ -26,9 +26,35 @@ export function panelId(idPrefix: string, id: string): string {
   return `${idPrefix}-panel-${id}`;
 }
 
-/** Accessible tab group: arrow keys, Home and End move between enabled tabs. */
+/** Accessible tab group with a sliding active indicator: arrow keys, Home and End move between enabled tabs. */
 export function Tabs<T extends string>({ label, idPrefix, items, selected, onSelect }: TabsProps<T>) {
+  const listRef = useRef<HTMLDivElement>(null);
   const refs = useRef(new Map<T, HTMLButtonElement>());
+  const hasMeasured = useRef(false);
+  const [indicator, setIndicator] = useState<{ left: number; width: number; animate: boolean } | null>(null);
+
+  useLayoutEffect(() => {
+    const measure = (animate: boolean) => {
+      const btn = refs.current.get(selected);
+      if (!btn || btn.offsetWidth <= 0) return;
+      const next = { left: btn.offsetLeft, width: btn.offsetWidth, animate };
+      setIndicator((prev) =>
+        prev && prev.left === next.left && prev.width === next.width && prev.animate === next.animate
+          ? prev
+          : next,
+      );
+      hasMeasured.current = true;
+    };
+
+    measure(hasMeasured.current);
+
+    if (typeof ResizeObserver === "undefined" || !listRef.current) return;
+    const ro = new ResizeObserver(() => measure(false));
+    ro.observe(listRef.current);
+    const activeBtn = refs.current.get(selected);
+    if (activeBtn) ro.observe(activeBtn);
+    return () => ro.disconnect();
+  }, [selected, items]);
 
   function move(from: T, key: string) {
     const enabled = items.filter((item) => !item.disabled);
@@ -51,13 +77,27 @@ export function Tabs<T extends string>({ label, idPrefix, items, selected, onSel
   }
 
   return (
-    <div role="tablist" aria-label={label} className="flex gap-2">
+    <div ref={listRef} role="tablist" aria-label={label} className="relative inline-flex gap-2">
+      {indicator ? (
+        <span
+          aria-hidden="true"
+          style={{
+            width: `${indicator.width}px`,
+            transform: `translateX(${indicator.left}px)`,
+          }}
+          className={`pointer-events-none absolute top-0 bottom-0 left-0 rounded-control border border-accent bg-s2 ${
+            indicator.animate ? "transition-[transform,width] duration-[200ms] ease-[var(--ease-timing)]" : ""
+          }`}
+        />
+      ) : null}
       {items.map((item) => {
         const isSelected = item.id === selected;
         const state = item.disabled
           ? "cursor-not-allowed border-line text-text-3"
           : isSelected
-            ? "border-accent bg-s2 text-text"
+            ? indicator
+              ? "border-transparent text-text"
+              : "border-accent bg-s2 text-text"
             : "border-transparent text-text-2 hover:border-accent-hover";
         return (
           <button
@@ -78,7 +118,7 @@ export function Tabs<T extends string>({ label, idPrefix, items, selected, onSel
               if (!item.disabled) onSelect(item.id);
             }}
             onKeyDown={(event) => onKeyDown(event, item.id)}
-            className={`type-label h-9 rounded-control border px-3 ${state}`}
+            className={`type-label relative z-10 h-9 rounded-control border px-3 transition-colors duration-150 ${state}`}
           >
             {item.label}
           </button>

@@ -7,7 +7,7 @@ import { ContenderBar } from "./ContenderBar";
 import { EmptyState } from "./EmptyState";
 import { SessionCard } from "./SessionCard";
 
-const RAIL = "flex min-h-0 scroll-p-3 flex-col gap-3 overflow-y-auto rounded-panel bg-s1 p-4";
+const RAIL = "flex min-h-0 flex-1 scroll-p-3 flex-col gap-3 overflow-y-auto rounded-panel bg-s1 p-4";
 
 interface SessionsRailProps {
   state: SeasonState;

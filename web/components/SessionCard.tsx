@@ -2,6 +2,7 @@ import type { Dispatch } from "react";
 import type { SeasonState } from "../../engine";
 import type { SessionCardView } from "../viewModel/sessions";
 import type { Workspace, WorkspaceMessage } from "../viewModel/workspace";
+import { Collapsible } from "./Collapsible";
 import { PositionPicker } from "./PositionPicker";
 
 function LockIcon() {
@@ -25,7 +26,7 @@ export function SessionCard({ state, card, workspace, dispatch }: SessionCardPro
 
   return (
     <li
-      className={`flex flex-col gap-3 rounded-control border bg-s2 p-3 ${card.locked ? "border-accent-fill" : "border-transparent"}`}
+      className={`flex flex-col rounded-control border bg-s2 p-3 transition-colors duration-150 ${card.locked ? "border-accent-fill" : "border-transparent"}`}
     >
       <div className="flex items-center justify-between gap-2">
         <h3 className="type-data min-w-0 text-text">{card.title}</h3>
@@ -33,7 +34,7 @@ export function SessionCard({ state, card, workspace, dispatch }: SessionCardPro
           type="button"
           aria-pressed={card.locked}
           onClick={() => dispatch({ type: card.locked ? "unlock" : "lock", key: card.key })}
-          className={`type-label inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control border px-3 text-text ${
+          className={`type-label inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control border px-3 text-text transition-colors duration-150 ${
             card.locked ? "border-accent-fill bg-accent-fill hover:bg-accent-fill-hover" : "border-accent hover:border-accent-hover"
           }`}
         >
@@ -43,9 +44,11 @@ export function SessionCard({ state, card, workspace, dispatch }: SessionCardPro
           <span className="sr-only"> {card.title}</span>
         </button>
       </div>
-      {card.locked ? <PositionPicker state={state} card={card} workspace={workspace} dispatch={dispatch} /> : null}
+      <Collapsible open={card.locked} innerClassName={card.locked ? "pt-3" : ""}>
+        <PositionPicker state={state} card={card} workspace={workspace} dispatch={dispatch} />
+      </Collapsible>
       {notice ? (
-        <p role="alert" className="type-note text-red">
+        <p role="alert" className="type-note mt-3 text-red">
           {notice}
         </p>
       ) : null}

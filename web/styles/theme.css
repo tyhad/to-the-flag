@@ -41,6 +41,10 @@
   --radius-panel: 12px;
   --radius-control: 8px;
 
+  /* Action-driven motion curves (DESIGN.md section 7). */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-timing: cubic-bezier(0.2, 0, 0, 1);
+
   /* The only glow in the app: a clinched title (DESIGN.md section 2). */
   --shadow-clinched: 0 0 12px rgba(192, 132, 252, 0.35);
 
@@ -163,6 +167,34 @@
 /* Status tags: a 6px chamfer on the corners (DESIGN.md section 4). */
 @utility chamfer {
   clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+
+@keyframes ttf-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ttf-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@utility animate-backdrop-in {
+  animation: ttf-backdrop-in 160ms var(--ease-timing) both;
+}
+
+@utility animate-dialog-in {
+  animation: ttf-dialog-in 180ms var(--ease-out-expo) both;
 }
 
 @layer base {

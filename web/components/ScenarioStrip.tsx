@@ -22,6 +22,7 @@ import type { TitleInfoMode } from "../viewModel/titleInfo";
 import { exportCard, type CardSize } from "../exportCard";
 import { useExportTheme } from "../useExportTheme";
 import { AlertIcon } from "./icons";
+import { Collapsible } from "./Collapsible";
 import { ExportThemeSwitch } from "./ExportThemeSwitch";
 import { ScenarioChip } from "./ScenarioChip";
 import { TokenDialog } from "./TokenDialog";
@@ -428,7 +429,7 @@ function ScenarioStripView({
         </p>
       ) : null}
 
-      {strip.compare.open ? (
+      <Collapsible open={strip.compare.open}>
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="compare-left" className="type-label text-text-2">
             Compare
@@ -461,38 +462,44 @@ function ScenarioStripView({
             ))}
           </select>
         </div>
-      ) : null}
+      </Collapsible>
 
-      {mode === "naming" ? nameForm("Name this scenario", strip.saveNew, "Save scenario") : null}
-      {mode === "renaming" ? nameForm("New name", strip.rename, "Rename") : null}
+      <Collapsible open={mode === "naming"}>
+        {nameForm("Name this scenario", strip.saveNew, "Save scenario")}
+      </Collapsible>
+      <Collapsible open={mode === "renaming"}>
+        {nameForm("New name", strip.rename, "Rename")}
+      </Collapsible>
 
-      {mode === "deleting" && selected ? (
-        <div className="flex flex-wrap items-center gap-2" role="alertdialog" aria-label={`Delete ${selected.name}?`}>
-          <p className="type-body text-text">Delete "{selected.name}"? This cannot be undone.</p>
-          <button
-            type="button"
-            disabled={store.busy || !canWrite}
-            onClick={() => {
-              open("idle");
-              void strip.removeSelected().then(() => settleFocus(null));
-            }}
-            className={BTN_PRIMARY}
-          >
-            Delete
-          </button>
-          <button
-            type="button"
-            autoFocus
-            onClick={() => {
-              open("idle");
-              settleFocus(openerRef.current);
-            }}
-            className={BTN_PLAIN}
-          >
-            Keep it
-          </button>
-        </div>
-      ) : null}
+      <Collapsible open={mode === "deleting" && Boolean(selected)}>
+        {selected ? (
+          <div className="flex flex-wrap items-center gap-2" role="alertdialog" aria-label={`Delete ${selected.name}?`}>
+            <p className="type-body text-text">Delete "{selected.name}"? This cannot be undone.</p>
+            <button
+              type="button"
+              disabled={store.busy || !canWrite}
+              onClick={() => {
+                open("idle");
+                void strip.removeSelected().then(() => settleFocus(null));
+              }}
+              className={BTN_PRIMARY}
+            >
+              Delete
+            </button>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => {
+                open("idle");
+                settleFocus(openerRef.current);
+              }}
+              className={BTN_PLAIN}
+            >
+              Keep it
+            </button>
+          </div>
+        ) : null}
+      </Collapsible>
 
       {mode === "idle" || mode === "naming" ? (
         <div className="flex flex-wrap items-center gap-3">
