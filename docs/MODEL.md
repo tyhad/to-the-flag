@@ -49,10 +49,8 @@ A Monte Carlo simulation of the rest of the season, built only from this season'
 | `paceStages` | 5 | finishing stages used in the pace fit; 0 means all places (v1 behavior) |
 | `gridWeight` | 1 | weight of the starting grid in a race: the finishing key gets `gridWeight * (-ln(grid place))` added; 0 ignores the grid (v2). Used by `forecastRace` when it is given a grid, and by the season simulation for races that have a grid (a real one, or a simulated one) |
 | `qualifyingNoise` | 2 | Gumbel scale of the simulated qualifying for a race with no real grid: qualifying key = strength + `qualifyingNoise` * Gumbel, and the order of the keys is the grid. 0 simulates no grid, so later races ignore the grid. Only used when `gridWeight` is above 0 |
-| `finishStages` | 0 | Phase 9: finishing stages of a separate pace fit for the finish part of the race forecast (`top10` and `meanPosition`). 0 means the same as `paceStages` (the v2 behavior, no second fit). Any other value that differs from `paceStages` makes `forecastRace` fit a second set of strengths and run a second pass (same `nSims`, grid and field, its own seed) for those two fields; `win`, `podium` and the seed stay those of the first pass. A value of at least the field size is the all-places fit, so for that use a large number such as 99 (0 is taken: it means "same as `paceStages`"); 99 is safe while a race has fewer than 99 drivers. Not used by the season simulation (the title odds), and not part of the default seed |
-| `priorCarryover` | 0 | Phase 11 (D62): how much the previous season's sessions count in the strength fit, 0 to 1. 0 ignores the previous season (the v2 behavior). The previous season is attached to the state (`SeasonState.prior`) and must be exactly one season earlier |
-| `priorSeasonGap` | 8 | Phase 11 (D62): a carried session is aged as if it happened this many rounds before round 1, and grows older as the new season runs. Fixed, not tuned |
-| `priorSameTeamOnly` | false | Phase 11 (D62): carry the previous season only for drivers who stayed with the same constructor id. A driver with no race yet in the new season counts as unchanged (his current team is not known) |
+
+*(Retired candidate parameters from rejected evaluations — `finishStages` in Phase 9 and `priorCarryover`, `priorSeasonGap`, `priorSameTeamOnly` in Phase 11 — were later pruned from the engine and remain in git history; see the sections below for their recorded numbers.)*
 
 v1 is reproducible by passing `{ recencyHalfLife: Infinity, priorStrength: 3, paceStages: 0 }`. `MODEL_VERSION` is `"v2"`.
 
@@ -449,8 +447,8 @@ separate a candidate from the default, and with 49 to 291 pairs a band's own sam
 for every candidate before it matters. It is recorded here as a weakness of the rule for the next time.
 
 **Decision.** `MODEL_VERSION` stays `"v2"`, no default changes, and the note under the race forecast ("Indicative; the
-model is fitted for the front of the field.") stays. The setting `finishStages` stays in the engine with default 0 (the
-v2 behavior), and `bun run calibrate -- --points` stays as the way to re-run this when the data or the model changes.
+model is fitted for the front of the field.") stays. The rejected `finishStages` parameter and `--points` harness were
+later pruned from the codebase (preserved in git history); the recorded numbers stay above.
 
 **What this points to.** Varying the pace fit moves the points chance very little, so the gap is probably not the pace
 fit alone. In the pooled 2022 to 2025 table the default over-forecasts the 10-20% band by 6 points and under-forecasts
@@ -646,9 +644,9 @@ podium log loss; rounds 1-5 are the early window and the whole season is the sec
   recorded here as a small cost, not the large one D63 warns about, so no extra warning goes into the rollover guide
   beyond "set it to 0 for a reset".
 
-**Decision.** `MODEL_VERSION` stays `"v2"` and `priorCarryover` stays 0 in the defaults. The engine keeps the three
-parameters (`priorCarryover` 0 reproduces v2 exactly, seeds included) and `bun run calibrate -- --carryover` stays as
-the way to re-run this when a season is added. Steps 4 and 5 of Phase 11 are skipped.
+**Decision.** `MODEL_VERSION` stays `"v2"`. The rejected Phase 11 carryover parameters and `--carryover` harness were
+later pruned from the codebase (preserved in git history); the recorded numbers stay above. Steps 4 and 5 of Phase 11
+are skipped.
 
 **What this points to.** The early-season gain is real in 2024 and 2025 but small and noisy over three seasons, and it
 is the only place it shows. With 2026 in the history folder, the next run (2027 carrying 2026) has four seasons and 20

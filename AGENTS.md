@@ -46,13 +46,13 @@ Phase 1 must provide these scripts with exactly these names:
 - `bun run start`: serves the built UI and API
 - `bun run refresh`: runs the F1GStats fetch to update local data
 - `bun run backtest`: walk-forward test of the odds model (`scripts/backtest.ts`); rerun it after any change to the model and update `docs/MODEL.md`. `-- --grid-weight 0` gives the numbers without the grid
-- `bun run calibrate`: the multi-season protocol (D30); needs the history files in `../F1GStats/history`, not in git. `-- --grid-signal`, `-- --qualifying-noise` or `-- --carryover` run only those parts
+- `bun run calibrate`: the multi-season protocol (D30); needs the history files in `../F1GStats/history`, not in git. `-- --grid-signal` or `-- --qualifying-noise` run only those parts
 - `bun run title-check`: the what-if sensitivity table and, with the history files, the title odds against the real champions
 
 ## Planned layout
 - `engine/`: pure functions (points, standings, countback, Path Solver for drivers and for teams (`teams`, `teamStatus`, `teamSolver`), Monte Carlo odds: `strength`, `simulate`, `odds`, `rng`, and Phase 12 weekend analysis: `weekendTypes`, `laps`, `longRun`, `degradation`, `qualifying`, `pitLoss`, `strategy`, `raceAnalysis`, `weather`, `seasonH2h`, `standingsTrend`)
 - `data/`: read-only loaders for `f1gstats.sqlite` (`loadSeason.ts`) and optional `f1gstats-sessions.sqlite` (`loadSessions.ts`) — the only place besides `scripts/` that touches the database
-- `scripts/`: CLI tools (`check.ts`, `exportFixture.ts`, `addClassified.ts`, `backtest.ts`, `calibrate.ts`, `titleCheck.ts`, `strategyBacktest.ts`)
+- `scripts/`: CLI tools (`check.ts`, `exportFixture.ts`, `backtest.ts`, `calibrate.ts`, `titleCheck.ts`, `strategyBacktest.ts`)
 - `api/`: Elysia routes, including `/api/feed/*` for the overlay and `/api/weekend/*` for Weekend analysis
 - `web/`: what-if UI (`components/`, `components/weekend/`, `components/charts/` custom SVGs, `viewModel/` for testable logic including `chart.ts` and `weekend.ts`, hooks including `useWeekend.ts`, and `oddsWorker.ts`, which is bundled as its own file)
 - `shared/`: small pure helpers used by both server and browser (scenario share codec)
