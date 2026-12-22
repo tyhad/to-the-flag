@@ -2,10 +2,9 @@
  * To the Flag API server.
  * Elysia backend serving season data, health status, scenarios, and overlay feeds.
  */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, statSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { Elysia } from "elysia";
-import { staticPlugin } from "@elysiajs/static";
 import { config } from "../config";
 import { SeasonLoader } from "./seasonLoader";
 
@@ -15,7 +14,6 @@ import { createGridRoutes } from "./routes/grid";
 import { createFeedRoutes } from "./routes/feed";
 import { createLiveRoutes } from "./routes/live";
 import { createWeekendRoutes } from "./routes/weekend";
-import { WeekendLoader } from "./weekendLoader";
 import { checkStartup, decideWrite } from "./access";
 import { buildStartupBanner } from "./banner";
 import { extractToken, resolveClientIp } from "./guard";
@@ -29,7 +27,6 @@ export interface ServerOptions {
   sessionsDbPath?: string;
   ttfDbPath?: string;
   loader?: SeasonLoader;
-  weekendLoader?: WeekendLoader;
   scenarioDb?: ScenarioDatabase;
   /** Model parameters for GET /api/feed/odds; the defaults of `defaultOddsParams` otherwise. */
   oddsParams?: Partial<OddsParams>;
@@ -41,24 +38,11 @@ export interface ServerOptions {
   allowedHosts?: readonly string[];
 }
 
-/**
- * Validates whether the server can safely start with the given host and token.
- * Returns null on success or an error message if startup checks fail.
- */
-export function validateServerStartup(options: {
-  host: string;
-  token?: string | null;
-  allowedHosts?: readonly string[];
-}): string | null {
-  return checkStartup(options);
-}
-
 export function createApp(options?: ServerOptions) {
   const dbPath = options?.dbPath ?? config.f1gstatsDb;
   const sessionsDbPath = options?.sessionsDbPath ?? config.f1gstatsSessionsDb;
   const ttfDbPath = options?.ttfDbPath ?? config.ttfDb;
   const loader = options?.loader ?? new SeasonLoader(dbPath);
-  const weekendLoader = options?.weekendLoader ?? new WeekendLoader(sessionsDbPath);
   const scenarioDb = options?.scenarioDb ?? new ScenarioDatabase(ttfDbPath);
   // The season the app serves includes the manual starting grid of the next race, so the loader reads it from here.
   loader.setGridOverrides(scenarioDb);
@@ -67,11 +51,6 @@ export function createApp(options?: ServerOptions) {
   const allowedHosts = options?.allowedHosts ?? config.allowedHosts;
 
   const app = new Elysia();
-
-  if (existsSync(DIST_DIR)) {
-    // etag: false keeps the plugin from caching responses in memory, so a rebuilt UI is served at once.
-    app.use(staticPlugin({ assets: DIST_DIR, prefix: "", etag: false, headers: { "Cache-Control": "no-cache" } }));
-  }
 
   app.get("/api/health", ({ set }) => {
     const result = loader.getSeason();
@@ -124,7 +103,35 @@ export function createApp(options?: ServerOptions) {
   app.use(createGridRoutes(loader, scenarioDb, { token, clientIp, allowedHosts }));
   app.use(createFeedRoutes(loader, scenarioDb, options?.oddsParams));
   app.use(createLiveRoutes(loader, { token, clientIp, allowedHosts }));
-  app.use(createWeekendRoutes(weekendLoader));
+  app.use(createWeekendRoutes(sessionsDbPath));
+
+  if (existsSync(DIST_DIR)) {
+    const distRoot = resolve(DIST_DIR);
+    const serveStatic = (rawPath: string) => {
+      let rel: string;
+      try {
+        rel = decodeURIComponent(rawPath).replace(/^\/+/, "");
+      } catch {
+        return new Response("Bad Request", { status: 400 });
+      }
+      const target = resolve(distRoot, rel === "" ? "index.html" : rel);
+      if (target !== distRoot && !target.startsWith(distRoot + sep)) {
+        return new Response("Not Found", { status: 404 });
+      }
+      if (!existsSync(target) || statSync(target).isDirectory()) {
+        return new Response("Not Found", { status: 404 });
+      }
+      return new Response(Bun.file(target), { headers: { "Cache-Control": "no-cache" } });
+    };
+    app.get("/", () => serveStatic("index.html"));
+    app.get("/*", ({ params }) => {
+      const wildcard = (params as Record<string, string>)["*"] ?? "";
+      if (wildcard === "api" || wildcard.startsWith("api/")) {
+        return new Response("Not Found", { status: 404 });
+      }
+      return serveStatic(wildcard);
+    });
+  }
 
   return app;
 }

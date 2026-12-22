@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { createApp, validateServerStartup } from "../api/server";
+import { checkStartup } from "../api/access";
+import { createApp } from "../api/server";
 import { buildFixtureDb } from "./dbHelpers";
 
 const DB_PATH = buildFixtureDb();
@@ -100,29 +101,49 @@ describe("GET /api/access", () => {
 
 describe("server startup validation", () => {
   test("allows loopback host without a token", () => {
-    expect(validateServerStartup({ host: "127.0.0.1", token: "" })).toBeNull();
-    expect(validateServerStartup({ host: "localhost" })).toBeNull();
+    expect(checkStartup({ host: "127.0.0.1", token: "" })).toBeNull();
+    expect(checkStartup({ host: "localhost" })).toBeNull();
   });
 
   test("refuses non-loopback host without a token or with a short token", () => {
-    const err1 = validateServerStartup({ host: "0.0.0.0", token: "" });
+    const err1 = checkStartup({ host: "0.0.0.0", token: "" });
     expect(err1).not.toBeNull();
     expect(err1).toContain("Set TTF_WRITE_TOKEN");
 
-    const err2 = validateServerStartup({ host: "0.0.0.0", token: "short" });
+    const err2 = checkStartup({ host: "0.0.0.0", token: "short" });
     expect(err2).not.toBeNull();
     expect(err2).toContain("Set TTF_WRITE_TOKEN");
 
-    const err3 = validateServerStartup({ host: "192.168.1.10", token: undefined });
+    const err3 = checkStartup({ host: "192.168.1.10", token: undefined });
     expect(err3).not.toBeNull();
   });
 
   test("allows non-loopback host with long token", () => {
     expect(
-      validateServerStartup({
+      checkStartup({
         host: "0.0.0.0",
         token: "1234567890123456",
       })
     ).toBeNull();
+  });
+});
+
+describe("native static file serving", () => {
+  test("serves built assets, rejects path traversal, and returns 404 for unknown /api routes", async () => {
+    const app = createApp({ dbPath: DB_PATH, clientIp: () => "127.0.0.1" });
+
+    const rootRes = await app.handle(new Request(`${BASE}/`));
+    expect(rootRes.status).toBe(200);
+    expect(rootRes.headers.get("cache-control")).toBe("no-cache");
+    expect(await rootRes.text()).toContain("To the Flag");
+
+    const workerRes = await app.handle(new Request(`${BASE}/oddsWorker.js`));
+    expect(workerRes.status).toBe(200);
+
+    const traversalRes = await app.handle(new Request(`${BASE}/..%2Fpackage.json`));
+    expect(traversalRes.status).toBe(404);
+
+    const apiMissingRes = await app.handle(new Request(`${BASE}/api/nonexistent`));
+    expect(apiMissingRes.status).toBe(404);
   });
 });

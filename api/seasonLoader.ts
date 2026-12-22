@@ -4,7 +4,6 @@
  * Never leaks local file paths in error responses.
  */
 import { existsSync, statSync } from "node:fs";
-import { Database } from "bun:sqlite";
 import { loadSeason, MIN_SCHEMA_VERSION, SchemaVersionError } from "../data/loadSeason";
 import { nextScheduledRound, resolveGrid, type ResolvedGrid } from "../engine/grid";
 import type { SeasonState } from "../engine/types";
@@ -32,7 +31,6 @@ export interface LoadedSeasonData {
   schemaVersion: number;
   /** The data file's ETag; it also changes whenever the manual grid in use changes. */
   etag: string;
-  jsonString: string;
   mtimeMs: number;
   size: number;
   /** Which starting grid is in use for the next race (the same answer as GET /api/grid). */
@@ -47,24 +45,6 @@ export type SeasonLoaderResult =
       message: string;
       statusCode: 503;
     };
-
-function readSchemaVersionQuick(dbPath: string): number | null {
-  try {
-    const db = new Database(dbPath, { readonly: true });
-    try {
-      const hasMeta =
-        db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").get() !== null;
-      if (!hasMeta) return 1;
-      const row = db.query<{ value: string | null }, []>("SELECT value FROM meta WHERE key = 'schema_version'").get();
-      const ver = Number(row?.value);
-      return row?.value != null && Number.isFinite(ver) ? ver : 1;
-    } finally {
-      db.close();
-    }
-  } catch {
-    return null;
-  }
-}
 
 export class SeasonLoader {
   /** The data file as read, without any manual grid. Reloaded when the file's mtime or size changes. */
@@ -98,7 +78,6 @@ export class SeasonLoader {
       state: resolved.state,
       // Same data file and same manual grid: same ETag. A different manual grid in use: a different one.
       etag: applied ? base.etag.replace(/"$/, `-g${stamp}"`) : base.etag,
-      jsonString: applied ? JSON.stringify(resolved.state) : base.jsonString,
       grid: {
         round: resolved.round,
         effective: resolved.effective,
@@ -133,27 +112,14 @@ export class SeasonLoader {
         return { ok: true, data: this.compose(this.cached) };
       }
 
-      const version = readSchemaVersionQuick(this.dbPath);
-      if (version !== null && version < MIN_SCHEMA_VERSION) {
-        this.cached = null;
-        return {
-          ok: false,
-          error: "schema_version_invalid",
-          message: `f1gstats.sqlite has meta.schema_version ${version}, but ${MIN_SCHEMA_VERSION} or newer is required. Re-run F1GStats.`,
-          statusCode: 503,
-        };
-      }
-
       const state = loadSeason(this.dbPath);
-      const schemaVersion = state.schemaVersion ?? version ?? MIN_SCHEMA_VERSION;
-      const jsonString = JSON.stringify(state);
+      const schemaVersion = state.schemaVersion ?? MIN_SCHEMA_VERSION;
       const etag = `"${stat.mtimeMs.toString(36)}-${stat.size.toString(36)}"`;
 
       this.cached = {
         state,
         schemaVersion,
         etag,
-        jsonString,
         mtimeMs: stat.mtimeMs,
         size: stat.size,
         // Filled in by compose(); the data file alone has no manual grid.

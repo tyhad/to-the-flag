@@ -6,7 +6,6 @@ This file lists the packages in `dependencies` of `package.json` (the ones the a
 
 | Package | Version range | License | Home |
 |---|---|---|---|
-| `@elysiajs/static` | `^1.4.10` | MIT | <https://github.com/elysiajs/elysia-static> |
 | `@fontsource/barlow` | `^5.3.0` | OFL-1.1 | <https://fontsource.org/fonts/barlow> |
 | `@fontsource/barlow-condensed` | `^5.3.0` | OFL-1.1 | <https://fontsource.org/fonts/barlow-condensed> |
 | `bun-plugin-tailwind` | `^0.1.2` | MIT | <https://www.npmjs.com/package/bun-plugin-tailwind> |
