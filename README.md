@@ -22,7 +22,7 @@ Set results for the remaining sessions and watch the table, the title status and
 
 - **Set the starting grid.** The *Race* tab shows the grid of the next race and where it comes from. Correct it (move a driver, drop places, back of the grid, pit-lane start, or paste a whole list) and *Save grid*; *Likely?* and the race forecast then use your grid.
 - **See the race forecast.** Under the grid, for each driver: the chance to win, to finish on the podium and in the points, and the expected finish. It is a model estimate for the next race only.
-- **Analyze a race weekend (`Weekend`).** Switch from *Title fight* to *Weekend* in the header (or open `?mode=weekend`) to inspect FP long-run pace (fuel-corrected, estimated), tyre degradation slopes, Qualifying Q1–Q3 progression with sector gaps and ideal lap, circuit pit-loss estimates (`2026 reference`), indicative 1-stop vs 2-stop strategy windows, post-session Race/Sprint analysis (classification, grid deltas, position/lap-time/gap charts with SC/VSC/red-flag bands, fastest laps, and actual stints/pit stops), compact session weather cards, and a **Season** tab with Head-to-Head teammate/driver duels and WDC/WCC standings progression trends from `f1gstats-sessions.sqlite` (free OpenF1 post-session data only; run `bun run refresh` after a session ends). See [`docs/STRATEGY.md`](docs/STRATEGY.md) and [`docs/MERGE_FASTF1.md`](docs/MERGE_FASTF1.md).
+- **Analyze a race weekend (`Weekend`).** Switch from *Title fight* to *Weekend* in the header (or open `?mode=weekend`) to inspect FP long-run pace (fuel-corrected, estimated), tyre degradation slopes, Qualifying Q1–Q3 progression with sector gaps and ideal lap, circuit pit-loss estimates (`2026 reference`), indicative 1-stop vs 2-stop strategy windows, post-session Race/Sprint analysis (classification, grid deltas, swappable `Lap time` / `Position` / `Gap to leader` charts via `Primary chart` or `Expand ↑`, toggleable `Est. fuel line` labeled `Model estimate`, toggleable **`Stint trend`** linear regression per stint with drag-and-drop / keyboard lap-range adjustment showing `Avg` and `avg delta/lap`, SC/VSC/red-flag bands, fastest laps, and actual stints/pit stops), real **Pre-race estimate vs actual race** comparison (`Compare with pre-race estimate` in-place on `Race` and automatically on `Strategy` when GP Race data exists, including Top-5 `StintBar` pit-window overlays and FP vs Race degradation), compact session weather cards, and a **Season** tab with Head-to-Head teammate/driver duels and WDC/WCC standings progression trends from `f1gstats-sessions.sqlite` (free OpenF1 post-session data only; run `bun run refresh` after a session ends). Both workspaces also feature collapsible side panels (`Sessions`, `Analysis`, and `Rounds`), sliding tab pills, 2D FLIP chart swaps, and crisp CSS Grid accordions respecting `prefers-reduced-motion`. See [`docs/STRATEGY.md`](docs/STRATEGY.md) and [`docs/MERGE_FASTF1.md`](docs/MERGE_FASTF1.md).
 
 *Possible?* is exact arithmetic and *Likely?* is a model; the two are never mixed into one figure.
 
@@ -43,6 +43,24 @@ The *Race* tab: the grid of the next race, where it comes from, and the editor. 
 ![The exported standings card as a PNG](docs/img/card.png)
 
 The picture the *Export picture* button downloads: the square size, with the odds when *Likely?* has run.
+
+### Weekend workspace
+
+![Weekend Race tab with per-stint regression lines, draggable end handles, estimated fuel slope, and summary strip](docs/img/weekend-race.png)
+
+*Weekend → Race*: `Lap time progression` in the swappable primary slot with **`Stint trend`** enabled (raw traces dimmed, bold per-stint regression lines with draggable/keyboard end handles, dashed `Est. fuel & weight slope`, VSC bands, and the per-stint `Avg` / `s/lap` summary strip), plus `Expand ↑` buttons to promote `Position progression` or `Gap to leader`.
+
+![Weekend Strategy tab with automatic Pre-race estimate vs actual race comparison and StintBar pit-window overlays](docs/img/weekend-strategy-compare.png)
+
+*Weekend → Strategy* (also openable in-place from *Race*): **Pre-race estimate vs actual race** comparing pit loss, stop count (`✓ Match`), compound sequence, 1st pit window, and Top-5 actual stints overlaid with pre-race `±1.5s` pit-window boxes.
+
+![Weekend Practice tab with weather cards, compound degradation, team long-run pace, and fuel-corrected stint curves](docs/img/weekend-practice.png)
+
+*Weekend → Practice*: session weather summary, clean-lap/fuel-correction cards, `SOFT`/`MEDIUM`/`HARD` degradation slopes, team long-run pace bars, and fuel-corrected stint curves.
+
+![Weekend Season tab showing WDC cumulative points progression across all 23 rounds](docs/img/weekend-season.png)
+
+*Weekend → Season*: cumulative WDC/WCC standings trend across the season (alongside the *Head-to-Head* sub-tab for teammate and driver duels).
 
 ## Commands
 | Command | What it does |
