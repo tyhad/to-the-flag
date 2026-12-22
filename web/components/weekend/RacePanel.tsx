@@ -1,34 +1,48 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { teamColorByName } from "../../theme/teams";
 import type { AsyncState } from "../../useWeekend";
 import {
   assignTeammateDash,
   buildNeutralizationBands,
   buildRaceFuelTrendSeries,
+  buildStintRegressionSegments,
   compoundColorVar,
   compoundShort,
+  computeActiveStintRegressions,
   computeFuelAnchorLapSec,
   formatDeltaSec,
   formatLapSec,
   formatRaceDuration,
   formatRaceGap,
+  formatSlopeSec,
+  formatStintRegressionSummary,
   getRaceSessions,
   neutralizationColorVar,
+  orderRaceCharts,
   pickDefaultRaceDrivers,
+  stintRangeKey,
+  type ComputedDriverStintRegression,
   type RaceDriverPreset,
+  type RacePrimaryChart,
   type RaceResponse,
+  type StintRangeOverride,
+  type StrategyResponse,
   type WeekendRoundSummary,
 } from "../../viewModel/weekend";
 import { BarH } from "../charts/BarH";
 import { LineChart } from "../charts/LineChart";
 import { StintBar } from "../charts/StintBar";
+import { StrategyComparisonCard } from "./StrategyComparisonCard";
 import { WeatherStrip } from "./WeatherStrip";
 
 interface RacePanelProps {
   round: WeekendRoundSummary | null;
   selectedSessionKey: number | null;
   onSelectSession: (sessionKey: number) => void;
-  onCompareStrategy: () => void;
+  strategyState: AsyncState<StrategyResponse>;
+  showStrategyCompare: boolean;
+  onToggleStrategyCompare: (open?: boolean) => void;
+  onOpenStrategyTab: () => void;
   state: AsyncState<RaceResponse>;
 }
 
@@ -39,23 +53,37 @@ const PRESETS: readonly { id: RaceDriverPreset; label: string }[] = [
   { id: "all", label: "All" },
 ];
 
+const PRIMARY_CHART_OPTIONS: readonly { id: RacePrimaryChart; label: string }[] = [
+  { id: "lapTime", label: "Lap time" },
+  { id: "position", label: "Position" },
+  { id: "gap", label: "Gap to leader" },
+];
+
 export function RacePanel({
   round,
   selectedSessionKey,
   onSelectSession,
-  onCompareStrategy,
+  strategyState,
+  showStrategyCompare,
+  onToggleStrategyCompare,
+  onOpenStrategyTab,
   state,
 }: RacePanelProps) {
   const raceSessions = getRaceSessions(round);
   const data = state.data;
+  const compareSectionRef = useRef<HTMLDivElement | null>(null);
 
   const [selectedDrivers, setSelectedDrivers] = useState<number[]>([]);
+  const [primaryChart, setPrimaryChart] = useState<RacePrimaryChart>("lapTime");
   const [cleanLapsOnly, setCleanLapsOnly] = useState(true);
   const [showFuelLine, setShowFuelLine] = useState(true);
+  const [showStintTrend, setShowStintTrend] = useState(false);
+  const [stintRangeOverrides, setStintRangeOverrides] = useState<Record<string, StintRangeOverride>>({});
   const [showAllStints, setShowAllStints] = useState(false);
 
-  // Reset driver selection to Top 5 whenever a new session loads.
+  // Reset driver selection and custom stint ranges whenever a new session loads.
   useEffect(() => {
+    setStintRangeOverrides({});
     if (!data) {
       setSelectedDrivers([]);
       return;
@@ -70,6 +98,50 @@ export function RacePanel({
   }, [data, selectedDrivers]);
 
   const dashedSet = useMemo(() => assignTeammateDash(activeDrivers), [activeDrivers]);
+
+  const activeStintRegressions = useMemo(
+    () => (showStintTrend ? computeActiveStintRegressions(activeDrivers, stintRangeOverrides) : []),
+    [showStintTrend, activeDrivers, stintRangeOverrides],
+  );
+
+  const regressionByKey = useMemo(() => {
+    const map = new Map<string, ComputedDriverStintRegression>();
+    for (const reg of activeStintRegressions) {
+      map.set(reg.key, reg);
+    }
+    return map;
+  }, [activeStintRegressions]);
+
+  const stintRegressionSegments = useMemo(
+    () =>
+      showStintTrend
+        ? buildStintRegressionSegments(activeStintRegressions, dashedSet, teamColorByName)
+        : [],
+    [showStintTrend, activeStintRegressions, dashedSet],
+  );
+
+  const regressionsByDriver = useMemo(() => {
+    const groups: {
+      driverNumber: number;
+      driverAbbr: string;
+      teamName: string;
+      stints: ComputedDriverStintRegression[];
+    }[] = [];
+    for (const d of activeDrivers) {
+      const stints = activeStintRegressions.filter(
+        (r) => r.driverNumber === d.driverNumber && r.cleanLapCount >= 1,
+      );
+      if (stints.length > 0) {
+        groups.push({
+          driverNumber: d.driverNumber,
+          driverAbbr: d.driverAbbr,
+          teamName: d.teamName,
+          stints,
+        });
+      }
+    }
+    return groups;
+  }, [activeDrivers, activeStintRegressions]);
 
   const neutralizationBands = useMemo(
     () => (data ? buildNeutralizationBands(data.neutralizations) : []),
@@ -119,6 +191,8 @@ export function RacePanel({
         label: d.driverAbbr,
         color: teamColorByName(d.teamName),
         dashed: dashedSet.has(d.driverNumber),
+        strokeOpacity: showStintTrend ? 0.32 : undefined,
+        strokeWidth: showStintTrend ? 1.35 : undefined,
         points: d.laps
           .filter((l) =>
             l.lap >= 1 &&
@@ -128,7 +202,16 @@ export function RacePanel({
           .map((l) => {
             const comp = compoundShort(l.compound);
             const parts: string[] = [];
-            if (comp !== "?") parts.push(comp);
+            if (showStintTrend && l.stintNumber !== null) {
+              parts.push(`S${l.stintNumber}${comp !== "?" ? ` ${comp}` : ""}`);
+              const reg = regressionByKey.get(stintRangeKey(d.driverNumber, l.stintNumber));
+              if (reg) {
+                const summary = formatStintRegressionSummary(reg);
+                if (summary) parts.push(summary);
+              }
+            } else {
+              if (comp !== "?") parts.push(comp);
+            }
             if (l.isPitIn) parts.push("Pit in");
             else if (l.isPitOut) parts.push("Pit out");
             return {
@@ -148,7 +231,7 @@ export function RacePanel({
       }
     }
     return driverLines;
-  }, [activeDrivers, cleanLapsOnly, showFuelLine, dashedSet, data]);
+  }, [activeDrivers, cleanLapsOnly, showFuelLine, showStintTrend, regressionByKey, dashedSet, data]);
 
   const gapSeries = useMemo(() => {
     if (!data) return [];
@@ -225,7 +308,306 @@ export function RacePanel({
     setSelectedDrivers(pickDefaultRaceDrivers(data.drivers, preset));
   }
 
+  function handleChangeSegmentRange(id: string, startLap: number, endLap: number) {
+    setStintRangeOverrides((prev) => ({
+      ...prev,
+      [id]: { startLap, endLap },
+    }));
+  }
+
+  function handleResetStintRange(id: string) {
+    setStintRangeOverrides((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }
+
+  function handleTopCompareClick() {
+    onToggleStrategyCompare(true);
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    requestAnimationFrame(() => {
+      compareSectionRef.current?.scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        block: "start",
+      });
+    });
+  }
+
+  const orderedCharts = orderRaceCharts(primaryChart);
+  const editedRangeCount = Object.keys(stintRangeOverrides).length;
   const isRaceSession = data?.session.sessionType === "Race";
+
+  function renderChartSection(chartId: RacePrimaryChart, isPrimary: boolean) {
+    if (!data) return null;
+    const chartWidth = isPrimary ? 840 : 640;
+    const chartHeight = isPrimary ? 280 : 240;
+
+    if (chartId === "lapTime") {
+      return (
+        <section key="lapTime" className="rounded-control bg-s2 p-4">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="type-title text-text">Lap time progression</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex gap-1.5" role="group" aria-label="Lap time filter">
+                <button
+                  type="button"
+                  aria-pressed={cleanLapsOnly}
+                  onClick={() => setCleanLapsOnly(true)}
+                  className={`h-7 rounded-control border px-2.5 text-[13px] font-medium ${
+                    cleanLapsOnly
+                      ? "border-accent bg-s1 text-text"
+                      : "border-line text-text-2 hover:border-accent-hover"
+                  }`}
+                >
+                  Clean laps
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!cleanLapsOnly}
+                  onClick={() => setCleanLapsOnly(false)}
+                  className={`h-7 rounded-control border px-2.5 text-[13px] font-medium ${
+                    !cleanLapsOnly
+                      ? "border-accent bg-s1 text-text"
+                      : "border-line text-text-2 hover:border-accent-hover"
+                  }`}
+                >
+                  All laps
+                </button>
+              </div>
+              <button
+                type="button"
+                aria-pressed={showFuelLine}
+                onClick={() => setShowFuelLine((prev) => !prev)}
+                className={`h-7 rounded-control border px-2.5 text-[13px] font-medium ${
+                  showFuelLine
+                    ? "border-accent bg-s1 text-accent-text"
+                    : "border-line text-text-2 hover:border-accent-hover"
+                }`}
+              >
+                Est. fuel line
+              </button>
+              <button
+                type="button"
+                aria-pressed={showStintTrend}
+                onClick={() => setShowStintTrend((prev) => !prev)}
+                className={`h-7 rounded-control border px-2.5 text-[13px] font-medium ${
+                  showStintTrend
+                    ? "border-accent bg-s1 text-accent-text"
+                    : "border-line text-text-2 hover:border-accent-hover"
+                }`}
+              >
+                Stint trend
+              </button>
+              {showStintTrend && editedRangeCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setStintRangeOverrides({})}
+                  className="h-7 rounded-control border border-line bg-s1 px-2.5 text-[13px] font-medium text-text-2 hover:border-accent-hover hover:text-text"
+                >
+                  Reset ranges ({editedRangeCount})
+                </button>
+              ) : null}
+              {!isPrimary ? (
+                <button
+                  type="button"
+                  onClick={() => setPrimaryChart("lapTime")}
+                  className="h-7 rounded-control border border-line bg-s1 px-2.5 text-[13px] font-medium text-text-2 hover:border-accent-hover hover:text-text"
+                  aria-label="Expand Lap time progression to primary slot"
+                >
+                  Expand ↑
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {lapTimeSeries.length === 0 ? (
+            <p className="text-sm text-text-3">No matching lap times for selected drivers.</p>
+          ) : (
+            <LineChart
+              title="Lap time progression by lap"
+              series={lapTimeSeries}
+              bands={neutralizationBands}
+              draggableSegments={showStintTrend ? stintRegressionSegments : []}
+              onChangeSegmentRange={showStintTrend ? handleChangeSegmentRange : undefined}
+              width={chartWidth}
+              height={chartHeight}
+              xDomain={[1, Math.max(1, data.totalLaps)]}
+              formatX={(v) => `L${Math.round(v)}`}
+              formatHoverX={(v) => `Lap ${Math.round(v)}`}
+              formatY={(v) => formatLapSec(v)}
+              showDots={false}
+            />
+          )}
+
+          {showStintTrend && regressionsByDriver.length > 0 ? (
+            <div className="mt-3 rounded-control border border-line/60 bg-s1 p-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="type-label text-text-2">Per-stint regression (clean laps)</span>
+                <span className="text-[13px] text-text-3">
+                  Drag the handles at either end of a stint line (or focus + arrow keys) to adjust the lap range.
+                </span>
+              </div>
+              <div className="flex flex-col gap-2">
+                {regressionsByDriver.map((group) => (
+                  <div
+                    key={group.driverNumber}
+                    className="flex flex-wrap items-center gap-2 text-[13px]"
+                  >
+                    <span className="inline-flex w-14 shrink-0 items-center gap-1.5 font-semibold text-text">
+                      <span
+                        aria-hidden="true"
+                        className="h-3.5 w-[3px] shrink-0 rounded-full"
+                        style={{ backgroundColor: teamColorByName(group.teamName) }}
+                      />
+                      {group.driverAbbr}
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {group.stints.map((st) => (
+                        <span
+                          key={st.key}
+                          className={`inline-flex flex-wrap items-center gap-1.5 rounded-control border px-2 py-1 tabular-nums ${
+                            st.isEdited
+                              ? "border-accent bg-s2 text-text"
+                              : "border-line/70 bg-s2/60 text-text-2"
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: compoundColorVar(st.compound) }}
+                          />
+                          <span className="font-semibold text-text">
+                            S{st.stintNumber} {compoundShort(st.compound)}
+                          </span>
+                          <span className="text-text-3">
+                            L{st.activeStartLap ?? st.lapStart}–L{st.activeEndLap ?? st.lapEnd} ({st.cleanLapCount})
+                          </span>
+                          <span className="font-medium text-text">
+                            Avg {formatLapSec(st.avgLapSec)}
+                          </span>
+                          <span className="text-text-2">
+                            {formatSlopeSec(st.slopeSecPerLap)}
+                          </span>
+                          {st.isEdited ? (
+                            <button
+                              type="button"
+                              onClick={() => handleResetStintRange(st.key)}
+                              className="ml-0.5 rounded px-1 text-[13px] text-accent-text hover:bg-s1 hover:text-text"
+                              title="Reset this stint to full clean lap range"
+                              aria-label={`Reset ${st.driverAbbr} stint ${st.stintNumber} range`}
+                            >
+                              ↺
+                            </button>
+                          ) : null}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <p className="mt-2 text-[13px] text-text-3">
+            {cleanLapsOnly
+              ? "Showing green-flag racing laps only (pit, Lap 1, neutralized, and >125% median outliers hidden)."
+              : "Showing all valid laps including pit laps, Safety Car, and red-flag delays."}
+          </p>
+          <p className="mt-1 text-[13px] tabular-nums text-text-3">
+            Fuel &amp; car-weight line is a <strong className="text-text-2">model estimate</strong> (2026 reg:{" "}
+            {data.fuelProfile.dryCarMassKg} kg dry + ~{data.fuelProfile.startFuelKg} kg start fuel → ~
+            {data.fuelProfile.startMassKg} kg to {data.fuelProfile.endMassKg} kg, −
+            {data.fuelProfile.burnKgPerLap} kg/lap, −{data.fuelProfile.fuelPerLapSec.toFixed(3)} s/lap, −
+            {data.fuelProfile.totalTimeGainSec.toFixed(2)}s total). Actual team fuel loads are not broadcast.
+          </p>
+        </section>
+      );
+    }
+
+    if (chartId === "position") {
+      return (
+        <section key="position" className="rounded-control bg-s2 p-4">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="type-title text-text">Position progression</h3>
+            {!isPrimary ? (
+              <button
+                type="button"
+                onClick={() => setPrimaryChart("position")}
+                className="h-7 rounded-control border border-line bg-s1 px-2.5 text-[13px] font-medium text-text-2 hover:border-accent-hover hover:text-text"
+                aria-label="Expand Position progression to primary slot"
+              >
+                Expand ↑
+              </button>
+            ) : null}
+          </div>
+          {positionSeries.length === 0 ? (
+            <p className="text-sm text-text-3">Select at least one driver to display positions.</p>
+          ) : (
+            <LineChart
+              title="Lap-by-lap race position chart"
+              series={positionSeries}
+              bands={neutralizationBands}
+              width={chartWidth}
+              height={chartHeight}
+              invertY={true}
+              xDomain={[data.gridSource !== "none" ? 0 : 1, Math.max(1, data.totalLaps)]}
+              yDomain={[1, maxPosition]}
+              yTickCount={6}
+              formatX={(v) => (Math.round(v) === 0 ? "Grid" : `L${Math.round(v)}`)}
+              formatHoverX={(v) => (Math.round(v) === 0 ? "Starting grid" : `Lap ${Math.round(v)}`)}
+              formatY={(v) => `P${Math.round(v)}`}
+              showDots={false}
+            />
+          )}
+        </section>
+      );
+    }
+
+    return (
+      <section key="gap" className="rounded-control bg-s2 p-4">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="type-title text-text">Gap to leader</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[13px] text-text-3">0.0s leader at top</span>
+            {!isPrimary ? (
+              <button
+                type="button"
+                onClick={() => setPrimaryChart("gap")}
+                className="h-7 rounded-control border border-line bg-s1 px-2.5 text-[13px] font-medium text-text-2 hover:border-accent-hover hover:text-text"
+                aria-label="Expand Gap to leader to primary slot"
+              >
+                Expand ↑
+              </button>
+            ) : null}
+          </div>
+        </div>
+        {gapSeries.length === 0 ? (
+          <p className="text-sm text-text-3">Select at least one driver to display gaps.</p>
+        ) : (
+          <LineChart
+            title="Gap to race leader per lap"
+            series={gapSeries}
+            bands={neutralizationBands}
+            width={chartWidth}
+            height={chartHeight}
+            invertY={true}
+            xDomain={[1, Math.max(1, data.totalLaps)]}
+            formatX={(v) => `L${Math.round(v)}`}
+            formatHoverX={(v) => `Lap ${Math.round(v)}`}
+            formatY={(v) => (v < 0.05 ? "0.0s" : `+${v.toFixed(1)}s`)}
+            showDots={false}
+          />
+        )}
+        <p className="mt-2 text-[13px] text-text-3">
+          Reconstructed from lap-crossing timestamps. SC, VSC, and red-flag periods are shaded.
+        </p>
+      </section>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
@@ -272,10 +654,15 @@ export function RacePanel({
             {isRaceSession ? (
               <button
                 type="button"
-                onClick={onCompareStrategy}
-                className="type-label h-8 rounded-control border border-accent px-3 text-accent-text hover:border-accent-hover hover:bg-s2"
+                aria-expanded={showStrategyCompare}
+                onClick={handleTopCompareClick}
+                className={`type-label h-8 rounded-control border px-3 ${
+                  showStrategyCompare
+                    ? "border-accent bg-s2 text-accent-text"
+                    : "border-accent text-accent-text hover:border-accent-hover hover:bg-s2"
+                }`}
               >
-                Compare with pre-race estimate →
+                {showStrategyCompare ? "Pre-race comparison ↓" : "Compare with pre-race estimate"}
               </button>
             ) : null}
           </div>
@@ -367,9 +754,29 @@ export function RacePanel({
                   </button>
                 ))}
               </div>
-              <span className="ml-auto text-[13px] text-text-3">
-                Dashed line = second car from same team
-              </span>
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                <span className="text-[13px] text-text-3">Primary chart</span>
+                <div className="flex gap-1" role="group" aria-label="Primary race chart">
+                  {PRIMARY_CHART_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={primaryChart === opt.id}
+                      onClick={() => setPrimaryChart(opt.id)}
+                      className={`h-7 rounded-control border px-2.5 text-[13px] font-medium ${
+                        primaryChart === opt.id
+                          ? "border-accent bg-s1 text-text"
+                          : "border-line bg-s1/60 text-text-2 hover:border-accent-hover hover:text-text"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[13px] text-text-3">
+                  Dashed = teammate
+                </span>
+              </div>
             </div>
 
             <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -406,131 +813,24 @@ export function RacePanel({
             </div>
           </section>
 
-          <section className="rounded-control bg-s2 p-4">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="type-title text-text">Lap time progression</h3>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex gap-1.5" role="group" aria-label="Lap time filter">
-                  <button
-                    type="button"
-                    aria-pressed={cleanLapsOnly}
-                    onClick={() => setCleanLapsOnly(true)}
-                    className={`h-7 rounded-control border px-2.5 text-[13px] font-medium ${
-                      cleanLapsOnly
-                        ? "border-accent bg-s1 text-text"
-                        : "border-line text-text-2 hover:border-accent-hover"
-                    }`}
-                  >
-                    Clean laps
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={!cleanLapsOnly}
-                    onClick={() => setCleanLapsOnly(false)}
-                    className={`h-7 rounded-control border px-2.5 text-[13px] font-medium ${
-                      !cleanLapsOnly
-                        ? "border-accent bg-s1 text-text"
-                        : "border-line text-text-2 hover:border-accent-hover"
-                    }`}
-                  >
-                    All laps
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  aria-pressed={showFuelLine}
-                  onClick={() => setShowFuelLine((prev) => !prev)}
-                  className={`h-7 rounded-control border px-2.5 text-[13px] font-medium ${
-                    showFuelLine
-                      ? "border-accent bg-s1 text-accent-text"
-                      : "border-line text-text-2 hover:border-accent-hover"
-                  }`}
-                >
-                  Est. fuel line
-                </button>
-              </div>
-            </div>
-            {lapTimeSeries.length === 0 ? (
-              <p className="text-sm text-text-3">No matching lap times for selected drivers.</p>
-            ) : (
-              <LineChart
-                title="Lap time progression by lap"
-                series={lapTimeSeries}
-                bands={neutralizationBands}
-                width={840}
-                height={280}
-                xDomain={[1, Math.max(1, data.totalLaps)]}
-                formatX={(v) => `L${Math.round(v)}`}
-                formatHoverX={(v) => `Lap ${Math.round(v)}`}
-                formatY={(v) => formatLapSec(v)}
-                showDots={false}
-              />
-            )}
-            <p className="mt-2 text-[13px] text-text-3">
-              {cleanLapsOnly
-                ? "Showing green-flag racing laps only (pit, Lap 1, neutralized, and >125% median outliers hidden)."
-                : "Showing all valid laps including pit laps, Safety Car, and red-flag delays."}
-            </p>
-            <p className="mt-1 text-[13px] tabular-nums text-text-3">
-              Fuel &amp; car-weight line is a <strong className="text-text-2">model estimate</strong> (2026 reg:{" "}
-              {data.fuelProfile.dryCarMassKg} kg dry + ~{data.fuelProfile.startFuelKg} kg start fuel → ~
-              {data.fuelProfile.startMassKg} kg to {data.fuelProfile.endMassKg} kg, −
-              {data.fuelProfile.burnKgPerLap} kg/lap, −{data.fuelProfile.fuelPerLapSec.toFixed(3)} s/lap, −
-              {data.fuelProfile.totalTimeGainSec.toFixed(2)}s total). Actual team fuel loads are not broadcast.
-            </p>
-          </section>
+          {renderChartSection(orderedCharts.primary, true)}
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <section className="rounded-control bg-s2 p-4">
-              <h3 className="type-title mb-2 text-text">Position progression</h3>
-              {positionSeries.length === 0 ? (
-                <p className="text-sm text-text-3">Select at least one driver to display positions.</p>
-              ) : (
-                <LineChart
-                  title="Lap-by-lap race position chart"
-                  series={positionSeries}
-                  bands={neutralizationBands}
-                  width={640}
-                  height={240}
-                  invertY={true}
-                  xDomain={[data.gridSource !== "none" ? 0 : 1, Math.max(1, data.totalLaps)]}
-                  yDomain={[1, maxPosition]}
-                  yTickCount={6}
-                  formatX={(v) => (Math.round(v) === 0 ? "Grid" : `L${Math.round(v)}`)}
-                  formatHoverX={(v) => (Math.round(v) === 0 ? "Starting grid" : `Lap ${Math.round(v)}`)}
-                  formatY={(v) => `P${Math.round(v)}`}
-                  showDots={false}
-                />
-              )}
-            </section>
-
-            <section className="rounded-control bg-s2 p-4">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="type-title text-text">Gap to leader</h3>
-                <span className="text-[13px] text-text-3">0.0s leader at top</span>
-              </div>
-              {gapSeries.length === 0 ? (
-                <p className="text-sm text-text-3">Select at least one driver to display gaps.</p>
-              ) : (
-                <LineChart
-                  title="Gap to race leader per lap"
-                  series={gapSeries}
-                  bands={neutralizationBands}
-                  width={640}
-                  height={240}
-                  invertY={true}
-                  xDomain={[1, Math.max(1, data.totalLaps)]}
-                  formatX={(v) => `L${Math.round(v)}`}
-                  formatHoverX={(v) => `Lap ${Math.round(v)}`}
-                  formatY={(v) => (v < 0.05 ? "0.0s" : `+${v.toFixed(1)}s`)}
-                  showDots={false}
-                />
-              )}
-              <p className="mt-2 text-[13px] text-text-3">
-                Reconstructed from lap-crossing timestamps. SC, VSC, and red-flag periods are shaded.
-              </p>
-            </section>
+            {renderChartSection(orderedCharts.secondary[0], false)}
+            {renderChartSection(orderedCharts.secondary[1], false)}
           </div>
+
+          {isRaceSession && showStrategyCompare ? (
+            <div ref={compareSectionRef}>
+              <StrategyComparisonCard
+                strategyState={strategyState}
+                raceData={data}
+                context="race"
+                onClose={() => onToggleStrategyCompare(false)}
+                onSwitchTab={onOpenStrategyTab}
+              />
+            </div>
+          ) : null}
 
           <section className="rounded-control bg-s2 p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -558,10 +858,11 @@ export function RacePanel({
                 {isRaceSession ? (
                   <button
                     type="button"
-                    onClick={onCompareStrategy}
+                    aria-expanded={showStrategyCompare}
+                    onClick={() => onToggleStrategyCompare()}
                     className="h-7 rounded-control border border-accent px-2.5 text-[13px] font-medium text-accent-text hover:border-accent-hover hover:bg-s1"
                   >
-                    Compare with pre-race estimate →
+                    {showStrategyCompare ? "Hide pre-race comparison" : "Compare with pre-race estimate"}
                   </button>
                 ) : null}
               </div>

@@ -1,7 +1,27 @@
 import { describe, expect, test } from "bun:test";
 import { buildRaceFuelProfile, DEFAULT_DRY_CAR_MASS_KG } from "../engine/longRun";
-import { analyzeRaceSession, extractRaceNeutralizations } from "../engine/raceAnalysis";
+import {
+  analyzeRaceSession,
+  computeRaceStintRegression,
+  extractRaceNeutralizations,
+  type RaceDriverLapPoint,
+} from "../engine/raceAnalysis";
+import { summarizeSessionWeather } from "../engine/weather";
 import type { SessionBundle, SessionLap } from "../engine/weekendTypes";
+import {
+  buildLineSeriesGeometry,
+  findLineHoverSnapshot,
+  invertLinearScale,
+  snapDragRange,
+} from "../web/viewModel/chart";
+import {
+  buildStintRegressionSegments,
+  buildStrategyComparison,
+  computeActiveStintRegressions,
+  orderRaceCharts,
+  type RaceResponse,
+  type StrategyResponse,
+} from "../web/viewModel/weekend";
 
 function isoAt(baseSec: number): string {
   const hrs = Math.floor(baseSec / 3600);
@@ -302,5 +322,384 @@ describe("buildRaceFuelProfile", () => {
     expect(spr.startMassKg).toBeLessThan(gp.startMassKg);
     expect(spr.laps.length).toBe(19);
     expect(spr.totalTimeGainSec).toBeLessThan(gp.totalTimeGainSec);
+  });
+});
+
+describe("per-stint regression, chart drag math & strategy comparison", () => {
+  function makeLap(
+    lap: number,
+    lapDurationSec: number,
+    overrides: Partial<RaceDriverLapPoint> = {},
+  ): RaceDriverLapPoint {
+    return {
+      lap,
+      position: 1,
+      lapDurationSec,
+      gapToLeaderSec: 0,
+      intervalToAheadSec: 0,
+      compound: "MEDIUM",
+      stintNumber: 1,
+      isPitIn: false,
+      isPitOut: false,
+      neutralization: null,
+      isCleanRacingLap: true,
+      ...overrides,
+    };
+  }
+
+  test("computeRaceStintRegression filters pit/SC/Lap 1/spin outliers and supports custom ranges", () => {
+    const laps: RaceDriverLapPoint[] = [
+      makeLap(1, 96.0, { isCleanRacingLap: false }),
+      makeLap(2, 90.0),
+      makeLap(3, 90.1),
+      makeLap(4, 90.2),
+      makeLap(5, 90.3),
+      makeLap(6, 98.5), // spin outlier >107% of median (90.3 * 1.07 = 96.62)
+      makeLap(7, 112.0, { neutralization: "VSC", isCleanRacingLap: false }),
+      makeLap(8, 90.6),
+      makeLap(9, 102.0, { isPitIn: true, isCleanRacingLap: false }),
+    ];
+
+    const full = computeRaceStintRegression(laps, 1);
+    expect(full.cleanLaps).toEqual([2, 3, 4, 5, 8]);
+    expect(full.cleanLapCount).toBe(5);
+    expect(full.cleanStartLap).toBe(2);
+    expect(full.cleanEndLap).toBe(8);
+    expect(full.slopeSecPerLap).toBeCloseTo(0.1, 5);
+    expect(full.interceptSec).toBeCloseTo(90.0, 5);
+    expect(full.avgLapSec).toBeCloseTo((90.0 + 90.1 + 90.2 + 90.3 + 90.6) / 5, 5);
+
+    // Custom sub-range [3, 5] excludes L2 and L8 without altering cleanLaps bounds
+    const sub = computeRaceStintRegression(laps, 1, { startLap: 3, endLap: 5 });
+    expect(sub.cleanLaps).toEqual([2, 3, 4, 5, 8]);
+    expect(sub.cleanLapCount).toBe(3);
+    expect(sub.cleanStartLap).toBe(3);
+    expect(sub.cleanEndLap).toBe(5);
+    expect(sub.avgLapSec).toBeCloseTo(90.2, 5);
+    expect(sub.slopeSecPerLap).toBeCloseTo(0.1, 5);
+
+    // < 2 clean laps returns null slope/intercept
+    const single = computeRaceStintRegression([makeLap(2, 90.0)], 1);
+    expect(single.cleanLapCount).toBe(1);
+    expect(single.avgLapSec).toBe(90.0);
+    expect(single.slopeSecPerLap).toBeNull();
+    expect(single.interceptSec).toBeNull();
+  });
+
+  test("orderRaceCharts keeps the chosen chart primary and preserves secondary order", () => {
+    expect(orderRaceCharts("lapTime")).toEqual({ primary: "lapTime", secondary: ["position", "gap"] });
+    expect(orderRaceCharts("position")).toEqual({ primary: "position", secondary: ["lapTime", "gap"] });
+    expect(orderRaceCharts("gap")).toEqual({ primary: "gap", secondary: ["lapTime", "position"] });
+  });
+
+  test("invertLinearScale, snapDragRange, and hideFromHover behave accurately", () => {
+    expect(invertLinearScale(150, [0, 50], [50, 250])).toBeCloseTo(25, 6);
+    expect(snapDragRange([2, 3, 4, 5, 8, 9], 2, 8, "start", 7.6)).toBeTruthy();
+    expect(snapDragRange([2, 3, 4, 5, 8, 9], 2, 8, "start", 10)).toEqual([5, 8]);
+    expect(snapDragRange([2, 3, 4, 5, 8, 9], 4, 8, "end", 2)).toEqual([4, 5]);
+    expect(snapDragRange([2, 3, 4, 5, 8, 9], 2, 8, "end", 9.2)).toEqual([2, 9]);
+
+    const geo = buildLineSeriesGeometry(
+      [
+        {
+          id: "ver",
+          label: "VER",
+          color: "var(--color-accent)",
+          points: [
+            { x: 2, y: 90 },
+            { x: 5, y: 90.3 },
+          ],
+        },
+        {
+          id: "ver-reg",
+          label: "VER reg",
+          color: "var(--color-accent)",
+          hideFromHover: true,
+          hideFromLegend: true,
+          points: [
+            { x: 2, y: 90 },
+            { x: 5, y: 90.3 },
+          ],
+        },
+      ],
+      { width: 400, height: 200, xDomain: [1, 10] },
+    );
+    const snap = findLineHoverSnapshot(geo, geo.plot.x + 20, 400);
+    expect(snap?.rows.map((r) => r.id)).toEqual(["ver"]);
+  });
+
+  test("computeActiveStintRegressions and buildStintRegressionSegments handle overrides", () => {
+    const bundle = makeBaseBundle({
+      drivers: [
+        { driverNumber: 1, driverAbbr: "VER", fullName: "VER", teamName: "Red Bull", teamColour: null, countryCode: null },
+      ],
+      stints: [
+        { driverNumber: 1, stintNumber: 1, compound: "MEDIUM", lapStart: 1, lapEnd: 6, tyreAgeAtStart: 0 },
+      ],
+      laps: [1, 2, 3, 4, 5, 6].map((ln) => ({
+        driverNumber: 1,
+        lapNumber: ln,
+        dateStart: null,
+        lapDuration: 90 + 0.05 * (ln - 2),
+        durationSector1: null,
+        durationSector2: null,
+        durationSector3: null,
+        isPitOutLap: false,
+        i1Speed: null,
+        i2Speed: null,
+        stSpeed: null,
+      })),
+    });
+    const race = analyzeRaceSession(bundle);
+    const regs = computeActiveStintRegressions(race.drivers, { "1:1": { startLap: 3, endLap: 6 } });
+    expect(regs.length).toBe(1);
+    expect(regs[0]!.isEdited).toBe(true);
+    expect(regs[0]!.activeStartLap).toBe(3);
+    expect(regs[0]!.activeEndLap).toBe(6);
+
+    const segs = buildStintRegressionSegments(regs, new Set(), () => "var(--color-accent)");
+    expect(segs.length).toBe(1);
+    expect(segs[0]!.isEdited).toBe(true);
+    expect(segs[0]!.validXs).toEqual([2, 3, 4, 5, 6]);
+    expect(segs[0]!.liveReadout).toContain("L3–L6");
+  });
+
+  test("buildStrategyComparison computes pit loss, stop match, pit-window overlay, context notes, and deg delta", () => {
+    const mockRace: RaceResponse = {
+      session: makeBaseBundle().session,
+      totalLaps: 50,
+      gridSource: "starting_grid",
+      isPreliminary: false,
+      neutralizations: [{ type: "SC", startLap: 20, endLap: 22 }],
+      sessionFastestLap: null,
+      sessionMedianLapSec: 90,
+      fuelProfile: buildRaceFuelProfile({ sessionType: "Race", totalLaps: 50 }),
+      weather: summarizeSessionWeather([]),
+      strategySummary: {
+        actualPitLoss: {
+          circuitId: "vegas",
+          referenceSessionKey: 9001,
+          referenceSeason: 2026,
+          referenceRound: 21,
+          label: "2026 reference",
+          raceLaps: 50,
+          method: "net_race_loss",
+          estimatedPitLossSec: 23.0,
+          medianLaneDurationSec: 22.0,
+          medianStopDurationSec: 2.4,
+          netLossSampleCount: 10,
+          laneSampleCount: 10,
+          usedGreenFlagOnly: true,
+        },
+        fastestPitStop: null,
+        stopCountDistribution: [{ stops: 1, count: 2 }],
+        commonCompoundSequences: [{ sequence: ["MEDIUM", "HARD"], count: 2 }],
+      },
+      drivers: [
+        {
+          driverNumber: 1,
+          driverAbbr: "VER",
+          fullName: "Max Verstappen",
+          teamName: "Red Bull Racing",
+          position: 1,
+          gridPosition: 1,
+          gridDelta: 0,
+          status: "FIN",
+          lapsCompleted: 50,
+          points: 25,
+          durationSec: 4500,
+          gapToLeader: null,
+          pitCount: 1,
+          fastestLap: null,
+          isSessionFastestLap: false,
+          stints: [
+            {
+              stintNumber: 1,
+              compound: "MEDIUM",
+              lapStart: 1,
+              lapEnd: 20,
+              laps: 20,
+              tyreAgeAtStart: 0,
+              cleanLapCount: 18,
+              cleanStartLap: 2,
+              cleanEndLap: 19,
+              avgLapSec: 90.5,
+              slopeSecPerLap: 0.04,
+              interceptSec: 90.1,
+            },
+            {
+              stintNumber: 2,
+              compound: "HARD",
+              lapStart: 21,
+              lapEnd: 50,
+              laps: 30,
+              tyreAgeAtStart: 0,
+              cleanLapCount: 25,
+              cleanStartLap: 23,
+              cleanEndLap: 50,
+              avgLapSec: 90.8,
+              slopeSecPerLap: 0.01,
+              interceptSec: 90.6,
+            },
+          ],
+          pits: [
+            {
+              stopNumber: 1,
+              lapNumber: 20,
+              laneDurationSec: 22.0,
+              stopDurationSec: 2.4,
+              compoundBefore: "MEDIUM",
+              compoundAfter: "HARD",
+              neutralization: "SC",
+            },
+          ],
+          laps: [],
+        },
+        {
+          driverNumber: 12,
+          driverAbbr: "ANT",
+          fullName: "Kimi Antonelli",
+          teamName: "Mercedes",
+          position: 2,
+          gridPosition: 2,
+          gridDelta: 0,
+          status: "FIN",
+          lapsCompleted: 50,
+          points: 18,
+          durationSec: 4503,
+          gapToLeader: "3.000",
+          pitCount: 1,
+          fastestLap: null,
+          isSessionFastestLap: false,
+          stints: [
+            {
+              stintNumber: 1,
+              compound: "MEDIUM",
+              lapStart: 1,
+              lapEnd: 24,
+              laps: 24,
+              tyreAgeAtStart: 0,
+              cleanLapCount: 18,
+              cleanStartLap: 2,
+              cleanEndLap: 23,
+              avgLapSec: 90.6,
+              slopeSecPerLap: 0.04,
+              interceptSec: 90.2,
+            },
+            {
+              stintNumber: 2,
+              compound: "HARD",
+              lapStart: 25,
+              lapEnd: 50,
+              laps: 26,
+              tyreAgeAtStart: 0,
+              cleanLapCount: 24,
+              cleanStartLap: 26,
+              cleanEndLap: 50,
+              avgLapSec: 90.9,
+              slopeSecPerLap: 0.01,
+              interceptSec: 90.7,
+            },
+          ],
+          pits: [
+            {
+              stopNumber: 1,
+              lapNumber: 24,
+              laneDurationSec: 22.5,
+              stopDurationSec: 2.5,
+              compoundBefore: "MEDIUM",
+              compoundAfter: "HARD",
+              neutralization: null,
+            },
+          ],
+          laps: [],
+        },
+      ],
+    };
+
+    const mockStrategy: StrategyResponse = {
+      season: 2026,
+      round: 21,
+      raceName: "Las Vegas GP",
+      circuitId: "vegas",
+      circuitName: "Las Vegas Strip",
+      practiceSessionsUsed: [{ sessionKey: 201, sessionType: "FP2" }],
+      pitLoss: {
+        ...mockRace.strategySummary.actualPitLoss,
+        estimatedPitLossSec: 21.5,
+      },
+      longRuns: null,
+      degradation: {
+        fuelParams: { fuelEffectSecPerKg: 0.035, raceFuelKg: 70, raceLaps: 50 },
+        fuelPerLapSec: 0.049,
+        stints: [],
+        byCompound: [],
+        byTeamCompound: [],
+      },
+      strategy: {
+        available: true,
+        label: "Estimate (indicative)",
+        raceLaps: 50,
+        pitLossSec: 21.5,
+        windowToleranceSec: 1.5,
+        compoundsUsed: {
+          SOFT: { basePaceSec: 89.5, degSecPerLap: 0.12, synthesized: true },
+          MEDIUM: { basePaceSec: 90.0, degSecPerLap: 0.08, synthesized: false },
+          HARD: { basePaceSec: 90.4, degSecPerLap: 0.05, synthesized: false },
+        },
+        synthesizedCompounds: ["SOFT"],
+        bestOverall: {
+          stops: 1,
+          compounds: ["MEDIUM", "HARD"],
+          optimalPitLaps: [21],
+          stintLengths: [21, 29],
+          totalTimeSec: 4520,
+          gapToBestSec: 0,
+          pitWindows: [{ stopIndex: 1, optimalLap: 21, minLap: 18, maxLap: 25 }],
+        },
+        bestOneStop: {
+          stops: 1,
+          compounds: ["MEDIUM", "HARD"],
+          optimalPitLaps: [21],
+          stintLengths: [21, 29],
+          totalTimeSec: 4520,
+          gapToBestSec: 0,
+          pitWindows: [{ stopIndex: 1, optimalLap: 21, minLap: 18, maxLap: 25 }],
+        },
+        bestTwoStop: null,
+        deltaOneVsTwoSec: null,
+        topStrategies: [
+          {
+            stops: 1,
+            compounds: ["MEDIUM", "HARD"],
+            optimalPitLaps: [21],
+            stintLengths: [21, 29],
+            totalTimeSec: 4520,
+            gapToBestSec: 0,
+            pitWindows: [{ stopIndex: 1, optimalLap: 21, minLap: 18, maxLap: 25 }],
+          },
+        ],
+        assumptions: [],
+      },
+    };
+
+    const cmp = buildStrategyComparison(mockStrategy, mockRace);
+    expect(cmp.available).toBe(true);
+    expect(cmp.neutralizationCount).toBe(1);
+    expect(cmp.contextNotes.length).toBe(1);
+    expect(cmp.pitLoss.deltaSec).toBeCloseTo(1.5, 4);
+    expect(cmp.stops.matched).toBe(true);
+    expect(cmp.compounds.winnerMatchedCandidateRank).toBe(1);
+    expect(cmp.firstPit.actualMedianLap).toBe(22);
+    expect(cmp.firstPit.errorLaps).toBe(1);
+    expect(cmp.firstPit.inWindowCount).toBe(2);
+    expect(cmp.driverRows.length).toBe(2);
+    expect(cmp.driverRows[0]!.overlayWindows[0]).toEqual({ stopIndex: 1, optimalLap: 21, minLap: 18, maxLap: 25 });
+
+    const med = cmp.degradationRows.find((r) => r.compound === "MEDIUM")!;
+    expect(med.actualStintCount).toBe(2);
+    expect(med.actualRawSlopeSecPerLap).toBeCloseTo(0.04, 5);
+    expect(med.actualFuelCorrectedDegSecPerLap).toBeCloseTo(0.04 + mockRace.fuelProfile.fuelPerLapSec, 5);
+    expect(med.degDeltaSecPerLap).toBeCloseTo(med.actualFuelCorrectedDegSecPerLap! - 0.08, 5);
   });
 });

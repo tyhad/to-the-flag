@@ -18,8 +18,19 @@ const WEEKEND_TABS: readonly TabItem<WeekendTab>[] = [
 
 export function WeekendShell() {
   const weekend = useWeekend();
-  const { index, practice, qualifying, strategy, race, seasonH2h, seasonStandings, selection } =
-    weekend;
+  const {
+    index,
+    practice,
+    qualifying,
+    strategy,
+    race,
+    gpRace,
+    seasonH2h,
+    seasonStandings,
+    compareStrategyOpen,
+    setCompareStrategyOpen,
+    selection,
+  } = weekend;
 
   if (index.status === "loading") {
     return (
@@ -105,13 +116,22 @@ export function WeekendShell() {
           ) : tab === "qualifying" ? (
             <QualifyingPanel state={qualifying} />
           ) : tab === "strategy" ? (
-            <StrategyPanel state={strategy} />
+            <StrategyPanel
+              state={strategy}
+              gpRaceState={gpRace}
+              onOpenRaceTab={() => weekend.setTab("race")}
+            />
           ) : tab === "race" ? (
             <RacePanel
               round={selectedRound}
               selectedSessionKey={raceSessionKey}
               onSelectSession={weekend.setRaceSessionKey}
-              onCompareStrategy={() => weekend.setTab("strategy")}
+              strategyState={strategy}
+              showStrategyCompare={compareStrategyOpen}
+              onToggleStrategyCompare={(open) =>
+                setCompareStrategyOpen((prev) => (open !== undefined ? open : !prev))
+              }
+              onOpenStrategyTab={() => weekend.setTab("strategy")}
               state={race}
             />
           ) : (

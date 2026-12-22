@@ -7,11 +7,13 @@ import { median } from "../../engine/laps";
 import type { LongRunAnalysis, RaceFuelProfile } from "../../engine/longRun";
 import type { PitLossEstimate } from "../../engine/pitLoss";
 import type { QualifyingAnalysis } from "../../engine/qualifying";
-import type {
-  RaceAnalysis,
-  RaceDriverSummary,
-  RaceNeutralizationSpan,
-  RaceNeutralizationType,
+import {
+  computeRaceStintRegression,
+  type RaceAnalysis,
+  type RaceDriverStint,
+  type RaceDriverSummary,
+  type RaceNeutralizationSpan,
+  type RaceNeutralizationType,
 } from "../../engine/raceAnalysis";
 import type {
   DriverH2hComparison,
@@ -21,10 +23,10 @@ import type {
   StandingsTrendResult,
   StandingsTrendSeries,
 } from "../../engine/standingsTrend";
-import type { StrategyResult } from "../../engine/strategy";
+import type { PitWindow, StrategyCandidate, StrategyResult } from "../../engine/strategy";
 import type { WeatherRainSummary, WeatherSummary } from "../../engine/weather";
-import type { SeasonOverviewDataset, SessionMeta } from "../../engine/weekendTypes";
-import type { ChartBandInput, LineSeriesInput } from "./chart";
+import type { DryCompound, SeasonOverviewDataset, SessionMeta } from "../../engine/weekendTypes";
+import type { ChartBandInput, LineDraggableSegmentInput, LineSeriesInput } from "./chart";
 
 export type AppMode = "title" | "weekend";
 export type WeekendTab = "practice" | "qualifying" | "strategy" | "race" | "season";
@@ -92,6 +94,418 @@ export type SeasonH2hResponse = SeasonH2hCatalog & {
 };
 export type SeasonStandingsResponse = StandingsTrendResult;
 export type RaceDriverPreset = "top5" | "top10" | "podium" | "all";
+export type RacePrimaryChart = "lapTime" | "position" | "gap";
+
+export function orderRaceCharts(primary: RacePrimaryChart): {
+  primary: RacePrimaryChart;
+  secondary: [RacePrimaryChart, RacePrimaryChart];
+} {
+  switch (primary) {
+    case "position":
+      return { primary: "position", secondary: ["lapTime", "gap"] };
+    case "gap":
+      return { primary: "gap", secondary: ["lapTime", "position"] };
+    default:
+      return { primary: "lapTime", secondary: ["position", "gap"] };
+  }
+}
+
+export interface StintRangeOverride {
+  startLap: number;
+  endLap: number;
+}
+
+export function stintRangeKey(driverNumber: number, stintNumber: number): string {
+  return `${driverNumber}:${stintNumber}`;
+}
+
+export interface ComputedDriverStintRegression {
+  key: string;
+  driverNumber: number;
+  driverAbbr: string;
+  teamName: string;
+  stintNumber: number;
+  compound: string;
+  lapStart: number;
+  lapEnd: number;
+  validCleanLaps: number[];
+  activeStartLap: number | null;
+  activeEndLap: number | null;
+  cleanLapCount: number;
+  avgLapSec: number | null;
+  slopeSecPerLap: number | null;
+  interceptSec: number | null;
+  isEdited: boolean;
+}
+
+export function computeActiveStintRegressions(
+  drivers: readonly RaceDriverSummary[],
+  overrides: Readonly<Record<string, StintRangeOverride>> = {},
+): ComputedDriverStintRegression[] {
+  const out: ComputedDriverStintRegression[] = [];
+  for (const d of drivers) {
+    for (const st of d.stints) {
+      const key = stintRangeKey(d.driverNumber, st.stintNumber);
+      const full = computeRaceStintRegression(d.laps, st.stintNumber);
+      const override = overrides[key];
+      let active = full;
+      if (override && full.cleanLaps.length >= 2) {
+        const sub = computeRaceStintRegression(d.laps, st.stintNumber, override);
+        if (sub.cleanLapCount >= 2) {
+          active = sub;
+        }
+      }
+      const isEdited =
+        active.cleanStartLap !== full.cleanStartLap ||
+        active.cleanEndLap !== full.cleanEndLap;
+
+      out.push({
+        key,
+        driverNumber: d.driverNumber,
+        driverAbbr: d.driverAbbr,
+        teamName: d.teamName,
+        stintNumber: st.stintNumber,
+        compound: st.compound,
+        lapStart: st.lapStart,
+        lapEnd: st.lapEnd,
+        validCleanLaps: full.cleanLaps,
+        activeStartLap: active.cleanStartLap,
+        activeEndLap: active.cleanEndLap,
+        cleanLapCount: active.cleanLapCount,
+        avgLapSec: active.avgLapSec,
+        slopeSecPerLap: active.slopeSecPerLap,
+        interceptSec: active.interceptSec,
+        isEdited,
+      });
+    }
+  }
+  return out;
+}
+
+export function formatStintRegressionSummary(
+  reg: Pick<ComputedDriverStintRegression, "avgLapSec" | "slopeSecPerLap">,
+): string {
+  const parts: string[] = [];
+  if (reg.avgLapSec !== null && Number.isFinite(reg.avgLapSec)) {
+    parts.push(`Avg ${formatLapSec(reg.avgLapSec)}`);
+  }
+  if (reg.slopeSecPerLap !== null && Number.isFinite(reg.slopeSecPerLap)) {
+    parts.push(formatSlopeSec(reg.slopeSecPerLap));
+  }
+  return parts.join(" · ");
+}
+
+export function buildStintRegressionSegments(
+  regressions: readonly ComputedDriverStintRegression[],
+  dashedSet: ReadonlySet<number>,
+  getColor: (teamName: string) => string,
+): LineDraggableSegmentInput[] {
+  const segments: LineDraggableSegmentInput[] = [];
+  for (const reg of regressions) {
+    if (
+      reg.activeStartLap === null ||
+      reg.activeEndLap === null ||
+      reg.activeEndLap <= reg.activeStartLap ||
+      reg.slopeSecPerLap === null ||
+      reg.interceptSec === null
+    ) {
+      continue;
+    }
+    const startY = reg.interceptSec;
+    const endY = reg.interceptSec + reg.slopeSecPerLap * (reg.activeEndLap - reg.activeStartLap);
+    const comp = compoundShort(reg.compound);
+    const summary = formatStintRegressionSummary(reg);
+    segments.push({
+      id: reg.key,
+      label: `${reg.driverAbbr} S${reg.stintNumber} (${comp})`,
+      color: getColor(reg.teamName),
+      dashed: dashedSet.has(reg.driverNumber),
+      startX: reg.activeStartLap,
+      startY,
+      endX: reg.activeEndLap,
+      endY,
+      validXs: reg.validCleanLaps,
+      isEdited: reg.isEdited,
+      liveReadout: `${reg.driverAbbr} S${reg.stintNumber} (${comp}) · L${reg.activeStartLap}–L${reg.activeEndLap} · ${summary}`,
+    });
+  }
+  return segments;
+}
+
+export interface StrategyComparisonDriverRow {
+  driverNumber: number;
+  driverAbbr: string;
+  teamName: string;
+  position: number | null;
+  stints: RaceDriverStint[];
+  pitLaps: number[];
+  pitCount: number;
+  overlayWindows: PitWindow[];
+  overlayLabel: string | null;
+}
+
+export interface StrategyComparisonCompoundRow {
+  compound: DryCompound;
+  preRaceDegSecPerLap: number | null;
+  preRaceSynthesized: boolean;
+  actualStintCount: number;
+  actualRawSlopeSecPerLap: number | null;
+  actualFuelCorrectedDegSecPerLap: number | null;
+  degDeltaSecPerLap: number | null;
+}
+
+export interface StrategyComparisonViewModel {
+  available: boolean;
+  reason?: string;
+  neutralizationCount: number;
+  usedWetTyres: boolean;
+  contextNotes: string[];
+  pitLoss: {
+    estimatedSec: number | null;
+    estimatedLabel: string | null;
+    actualSec: number | null;
+    actualMethod: string;
+    deltaSec: number | null;
+  };
+  stops: {
+    predicted: number | null;
+    actualModal: number | null;
+    winnerAbbr: string | null;
+    winnerStops: number | null;
+    matched: boolean;
+    distribution: { stops: number; count: number }[];
+  };
+  compounds: {
+    predictedSequence: DryCompound[] | null;
+    mostCommonActual: { sequence: string[]; count: number } | null;
+    winnerSequence: string[];
+    winnerMatchedCandidateRank: number | null;
+    modalMatchedCandidateRank: number | null;
+  };
+  firstPit: {
+    predictedWindow: PitWindow | null;
+    actualMedianLap: number | null;
+    errorLaps: number | null;
+    inWindowCount: number;
+    top10PittersCount: number;
+  };
+  driverRows: StrategyComparisonDriverRow[];
+  degradationRows: StrategyComparisonCompoundRow[];
+}
+
+function sameSequence(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]!.toUpperCase() !== b[i]!.toUpperCase()) return false;
+  }
+  return true;
+}
+
+function findCandidateRank(
+  candidates: readonly StrategyCandidate[],
+  sequence: readonly string[],
+): number | null {
+  if (sequence.length === 0) return null;
+  const idx = candidates.findIndex((c) => sameSequence(c.compounds, sequence));
+  return idx >= 0 ? idx + 1 : null;
+}
+
+export function buildStrategyComparison(
+  strategyRes: StrategyResponse,
+  raceRes: RaceResponse,
+): StrategyComparisonViewModel {
+  const { strategy, pitLoss } = strategyRes;
+  const finishers = raceRes.drivers.filter((d) => d.status === "FIN");
+  const winner =
+    finishers.find((d) => d.position === 1) ?? finishers[0] ?? raceRes.drivers[0] ?? null;
+
+  const neutralizationCount = raceRes.neutralizations.length;
+  let wetStintCount = 0;
+  for (const d of raceRes.drivers) {
+    for (const s of d.stints) {
+      if (s.compound === "INTERMEDIATE" || s.compound === "WET") wetStintCount++;
+    }
+  }
+  const usedWetTyres = wetStintCount >= 4;
+  const contextNotes: string[] = [];
+  if (usedWetTyres) {
+    contextNotes.push("Wet or intermediate tyres were used; the pre-race estimate assumes dry conditions.");
+  }
+  if (neutralizationCount > 0) {
+    contextNotes.push(
+      `${neutralizationCount} neutralization period${neutralizationCount === 1 ? "" : "s"} (SC/VSC/red flag) occurred; pit timing and stop counts may reflect opportunistic stops.`,
+    );
+  }
+
+  const estPitSec = pitLoss?.estimatedPitLossSec ?? null;
+  const actPitSec = raceRes.strategySummary.actualPitLoss.estimatedPitLossSec ?? null;
+  const pitDeltaSec =
+    estPitSec !== null && actPitSec !== null ? actPitSec - estPitSec : null;
+
+  const top10 = finishers.slice(0, 10);
+  const distribution = raceRes.strategySummary.stopCountDistribution;
+  let actualModal: number | null = null;
+  if (distribution.length > 0) {
+    const maxCount = Math.max(...distribution.map((e) => e.count));
+    const tied = distribution.filter((e) => e.count === maxCount);
+    if (tied.length === 1) {
+      actualModal = tied[0]!.stops;
+    } else {
+      const top10Counts = new Map<number, number>();
+      for (const d of top10) {
+        top10Counts.set(d.pitCount, (top10Counts.get(d.pitCount) ?? 0) + 1);
+      }
+      tied.sort((a, b) => {
+        const ta = top10Counts.get(a.stops) ?? 0;
+        const tb = top10Counts.get(b.stops) ?? 0;
+        if (ta !== tb) return tb - ta;
+        if (winner && a.stops === winner.pitCount) return -1;
+        if (winner && b.stops === winner.pitCount) return 1;
+        return a.stops - b.stops;
+      });
+      actualModal = tied[0]!.stops;
+    }
+  }
+
+  const best = strategy.available ? strategy.bestOverall : null;
+  const predictedStops = best?.stops ?? null;
+  const predictedSequence = best?.compounds ?? null;
+  const mostCommonActual = raceRes.strategySummary.commonCompoundSequences[0] ?? null;
+  const winnerSequence = winner ? winner.stints.map((s) => s.compound) : [];
+
+  const predictedWindow = best?.pitWindows[0] ?? null;
+  const top10FirstPits: number[] = [];
+  for (const d of top10) {
+    if (d.pits.length > 0) {
+      top10FirstPits.push(d.pits[0]!.lapNumber);
+    }
+  }
+  const actualMedianLap = median(top10FirstPits);
+  const errorLaps =
+    actualMedianLap !== null && predictedWindow
+      ? actualMedianLap - predictedWindow.optimalLap
+      : null;
+
+  let inWindowCount = 0;
+  if (predictedWindow) {
+    for (const d of top10) {
+      if (d.pits.length === 0) continue;
+      const candidateForStops =
+        d.pitCount === 1
+          ? strategy.bestOneStop ?? best
+          : d.pitCount === 2
+            ? strategy.bestTwoStop ?? best
+            : best;
+      const w = candidateForStops?.pitWindows[0] ?? predictedWindow;
+      const lap = d.pits[0]!.lapNumber;
+      if (lap >= w.minLap && lap <= w.maxLap) {
+        inWindowCount++;
+      }
+    }
+  }
+
+  const driverRows: StrategyComparisonDriverRow[] = finishers.slice(0, 5).map((d) => {
+    const matchedCandidate =
+      d.pitCount === 1
+        ? strategy.bestOneStop ?? best
+        : d.pitCount === 2
+          ? strategy.bestTwoStop ?? best
+          : best;
+    return {
+      driverNumber: d.driverNumber,
+      driverAbbr: d.driverAbbr,
+      teamName: d.teamName,
+      position: d.position,
+      stints: d.stints,
+      pitLaps: d.pits.map((p) => p.lapNumber),
+      pitCount: d.pitCount,
+      overlayWindows: matchedCandidate?.pitWindows ?? [],
+      overlayLabel: matchedCandidate
+        ? `vs ${matchedCandidate.stops}-stop est. (${matchedCandidate.compounds.map(compoundShort).join("→")})`
+        : null,
+    };
+  });
+
+  const DRY_COMPOUNDS: readonly DryCompound[] = ["SOFT", "MEDIUM", "HARD"];
+  const degradationRows: StrategyComparisonCompoundRow[] = DRY_COMPOUNDS.map((compound) => {
+    const used = strategy.available ? strategy.compoundsUsed[compound] : undefined;
+    const preRaceDegSecPerLap = used?.degSecPerLap ?? null;
+    const preRaceSynthesized = used?.synthesized ?? false;
+    const rawSlopes: number[] = [];
+    for (const d of raceRes.drivers) {
+      for (const st of d.stints) {
+        if (
+          st.compound === compound &&
+          st.cleanLapCount >= 5 &&
+          st.slopeSecPerLap !== null &&
+          Number.isFinite(st.slopeSecPerLap)
+        ) {
+          rawSlopes.push(st.slopeSecPerLap);
+        }
+      }
+    }
+    const actualRawSlopeSecPerLap = median(rawSlopes);
+    const actualFuelCorrectedDegSecPerLap =
+      actualRawSlopeSecPerLap !== null
+        ? actualRawSlopeSecPerLap + raceRes.fuelProfile.fuelPerLapSec
+        : null;
+    const degDeltaSecPerLap =
+      actualFuelCorrectedDegSecPerLap !== null && preRaceDegSecPerLap !== null
+        ? actualFuelCorrectedDegSecPerLap - preRaceDegSecPerLap
+        : null;
+
+    return {
+      compound,
+      preRaceDegSecPerLap,
+      preRaceSynthesized,
+      actualStintCount: rawSlopes.length,
+      actualRawSlopeSecPerLap,
+      actualFuelCorrectedDegSecPerLap,
+      degDeltaSecPerLap,
+    };
+  });
+
+  return {
+    available: strategy.available,
+    reason: strategy.reason,
+    neutralizationCount,
+    usedWetTyres,
+    contextNotes,
+    pitLoss: {
+      estimatedSec: estPitSec,
+      estimatedLabel: pitLoss?.label ?? null,
+      actualSec: actPitSec,
+      actualMethod: raceRes.strategySummary.actualPitLoss.method,
+      deltaSec: pitDeltaSec,
+    },
+    stops: {
+      predicted: predictedStops,
+      actualModal,
+      winnerAbbr: winner?.driverAbbr ?? null,
+      winnerStops: winner?.pitCount ?? null,
+      matched: predictedStops !== null && actualModal !== null && predictedStops === actualModal,
+      distribution,
+    },
+    compounds: {
+      predictedSequence,
+      mostCommonActual,
+      winnerSequence,
+      winnerMatchedCandidateRank: findCandidateRank(strategy.topStrategies, winnerSequence),
+      modalMatchedCandidateRank: mostCommonActual
+        ? findCandidateRank(strategy.topStrategies, mostCommonActual.sequence)
+        : null,
+    },
+    firstPit: {
+      predictedWindow,
+      actualMedianLap,
+      errorLaps,
+      inWindowCount,
+      top10PittersCount: top10FirstPits.length,
+    },
+    driverRows,
+    degradationRows,
+  };
+}
 
 export function compoundColorVar(compound: string | null | undefined): string {
   switch ((compound ?? "").trim().toUpperCase()) {

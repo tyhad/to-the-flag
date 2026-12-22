@@ -5,15 +5,19 @@ import {
   formatDeltaSec,
   formatLapSec,
   formatSlopeSec,
+  type RaceResponse,
   type StrategyResponse,
 } from "../../viewModel/weekend";
 import { StintBar } from "../charts/StintBar";
+import { StrategyComparisonCard } from "./StrategyComparisonCard";
 
 interface StrategyPanelProps {
   state: AsyncState<StrategyResponse>;
+  gpRaceState?: AsyncState<RaceResponse>;
+  onOpenRaceTab?: () => void;
 }
 
-export function StrategyPanel({ state }: StrategyPanelProps) {
+export function StrategyPanel({ state, gpRaceState, onOpenRaceTab }: StrategyPanelProps) {
   if (state.status === "loading") {
     return <p className="p-4 text-sm text-text-3">Computing pre-race strategy estimate…</p>;
   }
@@ -124,6 +128,15 @@ export function StrategyPanel({ state }: StrategyPanelProps) {
           </p>
         </div>
       </div>
+
+      {gpRaceState?.data ? (
+        <StrategyComparisonCard
+          strategyState={state}
+          raceData={gpRaceState.data}
+          context="strategy"
+          onSwitchTab={onOpenRaceTab}
+        />
+      ) : null}
 
       {!strategy.available ? (
         <div className="rounded-control border border-line bg-s2 p-4 text-sm text-text-2">

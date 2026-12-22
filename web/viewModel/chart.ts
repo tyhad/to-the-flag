@@ -64,6 +64,51 @@ export function linearScale(
   return (value: number) => r0 + (value - d0) * ratio;
 }
 
+export function invertLinearScale(
+  pos: number,
+  domain: [number, number],
+  range: [number, number],
+): number {
+  const [d0, d1] = domain;
+  const [r0, r1] = range;
+  if (r0 === r1 || !Number.isFinite(r1 - r0)) {
+    return d0;
+  }
+  return d0 + ((pos - r0) / (r1 - r0)) * (d1 - d0);
+}
+
+/**
+ * Snaps a dragged endpoint to the nearest valid X in `validXs` while keeping at least
+ * two points in the selected range (start < end).
+ */
+export function snapDragRange(
+  validXs: readonly number[],
+  currentStart: number,
+  currentEnd: number,
+  which: "start" | "end",
+  targetX: number,
+): [number, number] {
+  const sorted = [...new Set(validXs)].sort((a, b) => a - b);
+  if (sorted.length < 2) return [currentStart, currentEnd];
+  const candidates =
+    which === "start"
+      ? sorted.filter((x) => x < currentEnd)
+      : sorted.filter((x) => x > currentStart);
+  if (candidates.length === 0) return [currentStart, currentEnd];
+
+  let best = candidates[0]!;
+  let bestDist = Math.abs(best - targetX);
+  for (let i = 1; i < candidates.length; i++) {
+    const x = candidates[i]!;
+    const dist = Math.abs(x - targetX);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = x;
+    }
+  }
+  return which === "start" ? [best, currentEnd] : [currentStart, best];
+}
+
 export function niceTicks(min: number, max: number, count = 4): number[] {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
   if (min === max) return [min];
@@ -114,11 +159,32 @@ export interface LineSeriesInput {
   color: string;
   dashed?: boolean;
   isReference?: boolean;
+  strokeOpacity?: number;
+  strokeWidth?: number;
+  hideFromLegend?: boolean;
+  hideFromHover?: boolean;
   points: readonly { x: number; y: number; title?: string; detail?: string }[];
+}
+
+export interface LineDraggableSegmentInput {
+  id: string;
+  label: string;
+  color: string;
+  dashed?: boolean;
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+  validXs: readonly number[];
+  isEdited?: boolean;
+  liveReadout?: string;
 }
 
 export interface LineSeriesGeometry {
   plot: PlotRect;
+  xDomainResolved: [number, number];
+  yDomainResolved: [number, number];
+  invertY: boolean;
   xTicks: AxisTick[];
   yTicks: AxisTick[];
   referenceLines: {
@@ -141,6 +207,10 @@ export interface LineSeriesGeometry {
     color: string;
     dashed: boolean;
     isReference: boolean;
+    strokeOpacity?: number;
+    strokeWidth?: number;
+    hideFromLegend: boolean;
+    hideFromHover: boolean;
     polylinePoints: string;
     circles: { cx: number; cy: number; x: number; y: number; title?: string; detail?: string }[];
   }[];
@@ -226,6 +296,9 @@ export function buildLineSeriesGeometry(
 
   return {
     plot,
+    xDomainResolved: [xMin, xMax],
+    yDomainResolved: [yMin, yMax],
+    invertY: opts.invertY === true,
     xTicks,
     yTicks,
     referenceLines,
@@ -245,6 +318,10 @@ export function buildLineSeriesGeometry(
         color: s.color,
         dashed: s.dashed === true,
         isReference: s.isReference === true,
+        strokeOpacity: s.strokeOpacity,
+        strokeWidth: s.strokeWidth,
+        hideFromLegend: s.hideFromLegend === true,
+        hideFromHover: s.hideFromHover === true,
         polylinePoints: circles.map((c) => `${c.cx.toFixed(1)},${c.cy.toFixed(1)}`).join(" "),
         circles,
       };
@@ -274,8 +351,9 @@ export function findLineHoverSnapshot(
   let bestCx = 0;
   let bestDist = Infinity;
 
-  const hasPrimary = geo.series.some((s) => !s.isReference && s.circles.length > 0);
-  const snapSeries = hasPrimary ? geo.series.filter((s) => !s.isReference) : geo.series;
+  const hoverable = geo.series.filter((s) => !s.hideFromHover);
+  const hasPrimary = hoverable.some((s) => !s.isReference && s.circles.length > 0);
+  const snapSeries = hasPrimary ? hoverable.filter((s) => !s.isReference) : hoverable;
 
   for (const s of snapSeries) {
     for (const c of s.circles) {
@@ -291,7 +369,7 @@ export function findLineHoverSnapshot(
   if (bestX === null) return null;
 
   const rows: LineHoverRow[] = [];
-  for (const s of geo.series) {
+  for (const s of hoverable) {
     const match = s.circles.find((c) => c.x === bestX);
     if (!match) continue;
     rows.push({
