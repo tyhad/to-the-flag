@@ -50,13 +50,12 @@ describe("README", () => {
     expect(JSON.parse(read("package.json")).license).toBeUndefined();
   });
 
-  test("has the Data and credits section with the three sources, the not-affiliated line and the links", () => {
+  test("has the Data and credits section with the current sources, the not-affiliated line and the links", () => {
     expect(readme).toContain("## Data and credits");
     expect(readme).toContain(UNOFFICIAL_NOTICE);
     expect(readme).toContain("F1, FORMULA 1 and related marks belong to their owners.");
     expect(readme).toContain("Jolpica F1 API (api.jolpi.ca), the community successor to the Ergast API: schedules, results and standings.");
-    expect(readme).toContain("FastF1, a Python library: session data.");
-    expect(readme).toContain("OpenF1: starting-grid information.");
+    expect(readme).toContain("OpenF1: starting-grid information and per-session timing/lap data used by the *Weekend* workspace.");
     expect(readme).toContain("Check each source's terms before reusing its data.");
     expect(readme).toContain("(docs/DATA_TERMS.md)");
     expect(readme).toContain("(THIRD_PARTY.md)");
