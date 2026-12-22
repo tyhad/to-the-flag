@@ -4,22 +4,22 @@
  */
 import { describe, expect, test } from "bun:test";
 import type { Scenario } from "../engine/types";
+import type { SimpleStorage } from "../web/viewModel/guards";
+import { nextRadioOption } from "../web/viewModel/radio";
 import {
   DEFAULT_TITLE_INFO,
   TITLE_INFO_MODES,
   TITLE_INFO_STORAGE_KEY,
-  nextTitleInfo,
   parseTitleInfo,
   readTitleInfo,
   titleInfoVisible,
   writeTitleInfo,
-  type TitleInfoStorage,
 } from "../web/viewModel/titleInfo";
 import { buildTowerRows, towerColumns } from "../web/viewModel/tower";
 import { makeState } from "./helpers";
 
 /** A storage that keeps values in a map. */
-function memoryStorage(initial: Record<string, string> = {}): TitleInfoStorage & { data: Record<string, string> } {
+function memoryStorage(initial: Record<string, string> = {}): SimpleStorage & { data: Record<string, string> } {
   const data = { ...initial };
   return {
     data,
@@ -31,7 +31,7 @@ function memoryStorage(initial: Record<string, string> = {}): TitleInfoStorage &
 }
 
 /** A storage that throws on every call, like a browser with storage switched off. */
-const brokenStorage: TitleInfoStorage = {
+const brokenStorage: SimpleStorage = {
   getItem: () => {
     throw new Error("storage is off");
   },
@@ -188,27 +188,27 @@ describe("auto decides for the table being viewed: WDC and WCC separately", () =
   });
 });
 
-describe("keyboard: nextTitleInfo", () => {
+describe("keyboard: nextRadioOption (TITLE_INFO_MODES)", () => {
   test("ArrowRight and ArrowDown go to the next mode and wrap round", () => {
-    expect(nextTitleInfo("auto", "ArrowRight")).toBe("on");
-    expect(nextTitleInfo("on", "ArrowRight")).toBe("off");
-    expect(nextTitleInfo("off", "ArrowRight")).toBe("auto");
-    expect(nextTitleInfo("auto", "ArrowDown")).toBe("on");
+    expect(nextRadioOption(TITLE_INFO_MODES, "auto", "ArrowRight")).toBe("on");
+    expect(nextRadioOption(TITLE_INFO_MODES, "on", "ArrowRight")).toBe("off");
+    expect(nextRadioOption(TITLE_INFO_MODES, "off", "ArrowRight")).toBe("auto");
+    expect(nextRadioOption(TITLE_INFO_MODES, "auto", "ArrowDown")).toBe("on");
   });
 
   test("ArrowLeft and ArrowUp go to the previous mode and wrap round", () => {
-    expect(nextTitleInfo("on", "ArrowLeft")).toBe("auto");
-    expect(nextTitleInfo("auto", "ArrowLeft")).toBe("off");
-    expect(nextTitleInfo("off", "ArrowUp")).toBe("on");
+    expect(nextRadioOption(TITLE_INFO_MODES, "on", "ArrowLeft")).toBe("auto");
+    expect(nextRadioOption(TITLE_INFO_MODES, "auto", "ArrowLeft")).toBe("off");
+    expect(nextRadioOption(TITLE_INFO_MODES, "off", "ArrowUp")).toBe("on");
   });
 
   test("Home goes to the first mode and End to the last", () => {
-    expect(nextTitleInfo("off", "Home")).toBe("auto");
-    expect(nextTitleInfo("auto", "End")).toBe("off");
+    expect(nextRadioOption(TITLE_INFO_MODES, "off", "Home")).toBe("auto");
+    expect(nextRadioOption(TITLE_INFO_MODES, "auto", "End")).toBe("off");
   });
 
   test("any other key is ignored", () => {
-    for (const key of ["Enter", " ", "Tab", "a", "Escape"]) expect(nextTitleInfo("on", key)).toBeNull();
+    for (const key of ["Enter", " ", "Tab", "a", "Escape"]) expect(nextRadioOption(TITLE_INFO_MODES, "on", key)).toBeNull();
   });
 });
 

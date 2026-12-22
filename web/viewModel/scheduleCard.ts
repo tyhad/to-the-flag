@@ -8,9 +8,10 @@ import {
   buildBrandLockupCommands,
   buildCanvasBgCommands,
   buildEditorialFooterCommands,
-  buildMonoPillCommands,
+  buildPillCommands,
   cardDimensions,
   exportPalette,
+  truncate,
   type DrawCommand,
   type ExportTheme,
 } from "./card";
@@ -221,10 +222,6 @@ const PAD_X = 64;
 const PAD_TOP = 64;
 const PAD_BOTTOM = 52;
 
-function truncate(text: string, maxLength: number): string {
-  return text.length <= maxLength ? text : text.slice(0, maxLength - 1) + "…";
-}
-
 /** Pure 4:5 (1080×1350) layout used by both drawing and bounds tests. */
 export function layoutScheduleCard(view: ScheduleCardView, theme: ExportTheme = "dark"): ScheduleCardLayout {
   const { width, height } = cardDimensions("feed");
@@ -322,7 +319,7 @@ export function buildScheduleCard(view: ScheduleCardView, theme: ExportTheme = "
   const rightX = layout.panel.x + layout.panel.w;
   const brandY = layout.panel.y + 18;
 
-  const roundPill = buildMonoPillCommands(layout.mode.text, layout.mode.x, layout.mode.y, {
+  const roundPill = buildPillCommands(layout.mode.text, layout.mode.x, layout.mode.y, {
     fill: p.bgSurface,
     stroke: p.borderHairline,
     textColor: layout.mode.fill,
@@ -356,145 +353,85 @@ export function buildScheduleCard(view: ScheduleCardView, theme: ExportTheme = "
 
   const trackX = layout.columns[1]!.x;
   const myX = layout.columns[2]!.x;
+  const rowStyles = {
+    // Main Race gets Tyhad's Spark Card treatment (Brand Book Template 3)
+    race: {
+      fill: p.sparkBg,
+      stroke: undefined as string | undefined,
+      titleFont: "800 34px var(--ty-font-display)",
+      titleFill: theme === "light" ? p.sparkSub : p.sparkInk,
+      trackFont: "600 18px var(--ty-font-mono)",
+      trackFill: p.sparkSub,
+      myFill: p.sparkInk,
+    },
+    // Sprint gets Sage Tint container + full 4-sided Sage Border
+    sprint: {
+      fill: p.sageTint,
+      stroke: p.sageBorder as string | undefined,
+      titleFont: "800 30px var(--ty-font-display)",
+      titleFill: p.inkPrimary,
+      trackFont: "500 18px var(--ty-font-mono)",
+      trackFill: p.inkSecondary,
+      myFill: p.accent,
+    },
+    // Practice / Qualifying sessions: sub-surface card + 1px hairline
+    other: {
+      fill: p.bgSurface,
+      stroke: p.borderHairline as string | undefined,
+      titleFont: "800 28px var(--ty-font-display)",
+      titleFill: p.inkPrimary,
+      trackFont: "500 18px var(--ty-font-mono)",
+      trackFill: p.inkSecondary,
+      myFill: p.inkPrimary,
+    },
+  };
+
   for (const row of layout.rows) {
     const midY = row.y + Math.round(row.h / 2);
-    const isGrandPrix = row.sessionType === "Race";
-    const isSprint = row.isMain && !isGrandPrix;
-
-    if (isGrandPrix) {
-      // Main Race gets Tyhad's Spark Card treatment (Brand Book Template 3)
-      commands.push(
-        {
-          type: "rect",
-          x: row.x,
-          y: row.y,
-          width: row.w,
-          height: row.h,
-          fill: p.sparkBg,
-          radius: 12,
-        },
-        {
-          type: "text",
-          text: truncate(row.sessionType.toUpperCase(), 22),
-          x: row.x + 24,
-          y: midY,
-          font: "800 34px var(--ty-font-display)",
-          fill: theme === "light" ? p.sparkSub : p.sparkInk,
-          align: "left",
-          baseline: "middle",
-        },
-        {
-          type: "text",
-          text: row.trackTime,
-          x: trackX,
-          y: midY,
-          font: "600 18px var(--ty-font-mono)",
-          fill: p.sparkSub,
-          align: "right",
-          baseline: "middle",
-        },
-        {
-          type: "text",
-          text: row.myTime,
-          x: myX,
-          y: midY,
-          font: "700 20px var(--ty-font-mono)",
-          fill: p.sparkInk,
-          align: "right",
-          baseline: "middle",
-        },
-      );
-    } else if (isSprint) {
-      // Sprint gets Sage Tint container + full 4-sided Sage Border
-      commands.push(
-        {
-          type: "rect",
-          x: row.x,
-          y: row.y,
-          width: row.w,
-          height: row.h,
-          fill: p.sageTint,
-          stroke: p.sageBorder,
-          strokeWidth: 1,
-          radius: 12,
-        },
-        {
-          type: "text",
-          text: truncate(row.sessionType.toUpperCase(), 22),
-          x: row.x + 24,
-          y: midY,
-          font: "800 30px var(--ty-font-display)",
-          fill: p.inkPrimary,
-          align: "left",
-          baseline: "middle",
-        },
-        {
-          type: "text",
-          text: row.trackTime,
-          x: trackX,
-          y: midY,
-          font: "500 18px var(--ty-font-mono)",
-          fill: p.inkSecondary,
-          align: "right",
-          baseline: "middle",
-        },
-        {
-          type: "text",
-          text: row.myTime,
-          x: myX,
-          y: midY,
-          font: "700 20px var(--ty-font-mono)",
-          fill: p.accent,
-          align: "right",
-          baseline: "middle",
-        },
-      );
-    } else {
-      // Practice / Qualifying sessions: sub-surface card + 1px hairline
-      commands.push(
-        {
-          type: "rect",
-          x: row.x,
-          y: row.y,
-          width: row.w,
-          height: row.h,
-          fill: p.bgSurface,
-          stroke: p.borderHairline,
-          strokeWidth: 1,
-          radius: 12,
-        },
-        {
-          type: "text",
-          text: truncate(row.sessionType.toUpperCase(), 22),
-          x: row.x + 24,
-          y: midY,
-          font: "800 28px var(--ty-font-display)",
-          fill: p.inkPrimary,
-          align: "left",
-          baseline: "middle",
-        },
-        {
-          type: "text",
-          text: row.trackTime,
-          x: trackX,
-          y: midY,
-          font: "500 18px var(--ty-font-mono)",
-          fill: p.inkSecondary,
-          align: "right",
-          baseline: "middle",
-        },
-        {
-          type: "text",
-          text: row.myTime,
-          x: myX,
-          y: midY,
-          font: "700 20px var(--ty-font-mono)",
-          fill: p.inkPrimary,
-          align: "right",
-          baseline: "middle",
-        },
-      );
-    }
+    const kind = row.sessionType === "Race" ? "race" : row.isMain ? "sprint" : "other";
+    const s = rowStyles[kind];
+    commands.push(
+      {
+        type: "rect",
+        x: row.x,
+        y: row.y,
+        width: row.w,
+        height: row.h,
+        fill: s.fill,
+        ...(s.stroke ? { stroke: s.stroke, strokeWidth: 1 } : {}),
+        radius: 12,
+      },
+      {
+        type: "text",
+        text: truncate(row.sessionType.toUpperCase(), 22),
+        x: row.x + 24,
+        y: midY,
+        font: s.titleFont,
+        fill: s.titleFill,
+        align: "left",
+        baseline: "middle",
+      },
+      {
+        type: "text",
+        text: row.trackTime,
+        x: trackX,
+        y: midY,
+        font: s.trackFont,
+        fill: s.trackFill,
+        align: "right",
+        baseline: "middle",
+      },
+      {
+        type: "text",
+        text: row.myTime,
+        x: myX,
+        y: midY,
+        font: "700 20px var(--ty-font-mono)",
+        fill: s.myFill,
+        align: "right",
+        baseline: "middle",
+      },
+    );
   }
 
   commands.push(...buildEditorialFooterCommands(leftX, rightX, layout.creditY, theme));

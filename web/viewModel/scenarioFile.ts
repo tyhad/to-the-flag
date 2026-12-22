@@ -23,7 +23,7 @@ export interface ImportReport {
   tone: "info" | "warn" | "error";
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+import { isRecord } from "./guards";
 
 /** The server's answer to an import, or null when it is not in the expected shape. */
 export function parseImportSummary(body: unknown): ImportSummary | null {
@@ -77,6 +77,19 @@ export function importFileProblem(file: { size: number }): string | null {
 /** Why the Export button does nothing, or null. */
 export function exportDisabledReason(savedCount: number): string | null {
   return savedCount === 0 ? "No saved scenarios to export yet." : null;
+}
+
+/** Why the Import button does nothing, or null when it is ready. */
+export function importDisabledReason(opts: {
+  canWrite: boolean;
+  busy: boolean;
+  status: string;
+  readOnlyNotice: string | null;
+}): string | null {
+  if (!opts.canWrite) return opts.readOnlyNotice ?? "Writing is not allowed right now.";
+  if (opts.busy) return "Please wait for the current request to finish.";
+  if (opts.status !== "ready") return "Saved scenarios could not be loaded.";
+  return null;
 }
 
 /** The text on the Import button's tooltip when writing is not possible, or the usual hint. */

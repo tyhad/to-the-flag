@@ -107,4 +107,24 @@ describe("engine/weather", () => {
     });
     expect(fallback.sampleCount).toBe(4);
   });
+
+  test("ignores 0.0 OpenF1 sensor dropout values in temperature, humidity, and pressure", () => {
+    const out = summarizeSessionWeather([
+      w({ date: "2026-08-01T14:00:00Z", airTemperature: 22, trackTemperature: 28.7, humidity: 48, pressure: 1013 }),
+      w({ date: "2026-08-01T14:10:00Z", airTemperature: 0, trackTemperature: 0, humidity: 0, pressure: 0 }),
+      w({ date: "2026-08-01T14:20:00Z", airTemperature: 23, trackTemperature: 28.1, humidity: 50, pressure: 1012 }),
+    ]);
+    expect(out.airTemp).toEqual({ min: 22, median: 22.5, max: 23, start: 22, end: 23, delta: 1 });
+    expect(out.trackTemp).toEqual({ min: 28.1, median: 28.4, max: 28.7, start: 28.7, end: 28.1, delta: -0.6 });
+    expect(out.humidity).toEqual({ min: 48, median: 49, max: 50 });
+    expect(out.pressureMedianHpa).toBe(1012.5);
+
+    const allZero = summarizeSessionWeather([
+      w({ date: "2026-08-01T14:00:00Z", airTemperature: 0, trackTemperature: 0, humidity: 0, pressure: 0 }),
+    ]);
+    expect(allZero.airTemp).toBeNull();
+    expect(allZero.trackTemp).toBeNull();
+    expect(allZero.humidity).toBeNull();
+    expect(allZero.pressureMedianHpa).toBeNull();
+  });
 });

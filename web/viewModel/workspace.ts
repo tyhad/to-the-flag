@@ -6,6 +6,9 @@ import { InvalidScenarioError, validateScenario, type Scenario, type SeasonState
 import { defaultContenders, defaultFocus, defaultRival, sanitizeContenders, toggleContender } from "./contenders";
 import { applyLockAction, describeScenarioError, type LockContext, type LockPreset } from "./locks";
 import { defaultTeam } from "./teamPath";
+import { sameScenario } from "./path";
+
+const MAX_UNDO = 20;
 
 /** "contenders": only contenders can take a position. "all": any active driver can. */
 export type WorkspaceMode = "contenders" | "all";
@@ -27,6 +30,8 @@ export interface Workspace {
   /** The team the constructors' "Possible?" panel works on: any team of the season, or null if there is none. */
   team: string | null;
   notice: Notice | null;
+  /** Previous scenarios for undo (newest last, capped at MAX_UNDO). */
+  past?: readonly Scenario[];
 }
 
 export type WorkspaceMessage =
@@ -37,6 +42,7 @@ export type WorkspaceMessage =
   | { type: "out"; key: SessionKey; driver: string }
   | { type: "preset"; key: SessionKey; preset: LockPreset }
   | { type: "reset" }
+  | { type: "undo" }
   /**
    * Replace the scenario with a ready-made one: the easiest path, a saved scenario, a shared link.
    * It must pass validateScenario. Contenders that come with it are applied if any can still win.
@@ -71,8 +77,23 @@ export function lockContext(ws: Pick<Workspace, "mode" | "contenders">): LockCon
   return { assignable: ws.mode === "all" ? null : ws.contenders };
 }
 
+export function canUndo(ws: Pick<Workspace, "past">): boolean {
+  return Boolean(ws.past && ws.past.length > 0);
+}
+
+function pushPast(ws: Workspace, nextScenario: Scenario): readonly Scenario[] | undefined {
+  if (sameScenario(ws.scenario, nextScenario)) return ws.past;
+  return [...(ws.past ?? []), ws.scenario].slice(-MAX_UNDO);
+}
+
 export function workspaceReducer(state: SeasonState, ws: Workspace, message: WorkspaceMessage): Workspace {
   switch (message.type) {
+    case "undo": {
+      if (!ws.past || ws.past.length === 0) return ws;
+      const previous = ws.past[ws.past.length - 1]!;
+      return { ...ws, scenario: previous, past: ws.past.slice(0, -1), notice: null };
+    }
+
     case "setMode":
       return { ...ws, mode: message.mode, notice: null };
 
@@ -107,12 +128,18 @@ export function workspaceReducer(state: SeasonState, ws: Workspace, message: Wor
       const notice: Notice | null = message.notice
         ? { scope: message.scope ?? "path", message: message.notice, tone: "info" }
         : null;
-      return { ...ws, scenario: message.scenario, contenders, focus, notice };
+      return { ...ws, scenario: message.scenario, contenders, focus, notice, past: pushPast(ws, message.scenario) };
     }
 
     case "reset": {
+      if (Object.keys(ws.scenario.locks).length === 0) return ws;
       const result = applyLockAction(state, ws.scenario, { type: "reset" }, lockContext(ws));
-      return { ...ws, scenario: result.scenario, notice: null };
+      return {
+        ...ws,
+        scenario: result.scenario,
+        past: pushPast(ws, result.scenario),
+        notice: { scope: "strip", message: "Scenario cleared.", tone: "info" },
+      };
     }
 
     case "preset": {
@@ -132,5 +159,5 @@ function afterLockAction(
   key: SessionKey,
 ): Workspace {
   if (result.error) return { ...ws, notice: { scope: key, message: result.error } };
-  return { ...ws, scenario: result.scenario, notice: null };
+  return { ...ws, scenario: result.scenario, notice: null, past: pushPast(ws, result.scenario) };
 }

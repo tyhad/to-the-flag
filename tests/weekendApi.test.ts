@@ -266,21 +266,16 @@ describe("/api/weekend", () => {
       expect(rBody.weather.available).toBe(true);
       expect(rBody.weather.airTemp.delta).toBe(2);
 
-      // Season H2H route (with optional query params & rookie exclusion).
-      const h2hRes = await app.handle(
-        new Request("http://test/api/weekend/season/2026/h2h?driverA=ANT&driverB=RUS"),
-      );
+      // Season H2H route (catalog + dataset; client computes pairwise comparisons locally).
+      const h2hRes = await app.handle(new Request("http://test/api/weekend/season/2026/h2h"));
       expect(h2hRes.status).toBe(200);
       const h2h = (await h2hRes.json()) as {
         drivers: { driverAbbr: string }[];
         teammatePairs: { teamName: string; driverA: string; driverB: string; qualiMedianGapSec: number }[];
-        selectedComparison: { qualifying: { winsA: number; medianGapSec: number }; race: { winsA: number } };
       };
       expect(h2h.drivers.map((d) => d.driverAbbr)).toEqual(["ANT", "RUS"]);
       expect(h2h.teammatePairs[0]!.teamName).toBe("Mercedes");
       expect(h2h.teammatePairs[0]!.qualiMedianGapSec).toBeCloseTo(-0.3, 4);
-      expect(h2h.selectedComparison.qualifying.winsA).toBe(1);
-      expect(h2h.selectedComparison.race.winsA).toBe(1);
 
       // Season Standings trend route.
       const stRes = await app.handle(new Request("http://test/api/weekend/season/2026/standings"));

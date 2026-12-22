@@ -23,7 +23,6 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@elysiajs/static": "^1.4.10",
     "@fontsource/barlow": "^5.3.0",
     "@fontsource/barlow-condensed": "^5.3.0",
     "bun-plugin-tailwind": "^0.1.2",

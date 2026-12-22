@@ -1,19 +1,31 @@
 /**
- * Weekend analysis API routes (read-only, memoized per session/round + fetched_at).
+ * Weekend analysis API routes (read-only, memoized per session/round + fetched_at + file stamp).
  */
+import { statSync } from "node:fs";
 import { Elysia } from "elysia";
+import {
+  findReferenceRaceSession,
+  findRoundQualifyingSession,
+  hasSessionsDb,
+  loadRoundPracticeBundles,
+  loadSeasonOverviewData,
+  loadSessionBundle,
+  loadSessionMeta,
+  loadSessionsIndex,
+} from "../../data/loadSessions";
 import { analyzeDegradation } from "../../engine/degradation";
 import { cleanSessionLaps } from "../../engine/laps";
 import { analyzeLongRuns } from "../../engine/longRun";
 import { estimateCircuitPitLoss } from "../../engine/pitLoss";
 import { analyzeQualifyingSession } from "../../engine/qualifying";
 import { analyzeRaceSession, type RaceGridSource } from "../../engine/raceAnalysis";
-import { buildSeasonH2hCatalog, computeDriverH2h } from "../../engine/seasonH2h";
+import { buildSeasonH2hCatalog } from "../../engine/seasonH2h";
 import { computeStandingsTrend } from "../../engine/standingsTrend";
 import { estimatePreRaceStrategy, type CompoundModelInput } from "../../engine/strategy";
 import { summarizeSessionWeather } from "../../engine/weather";
-import type { DryCompound, SessionGridRow } from "../../engine/weekendTypes";
-import type { WeekendLoader } from "../weekendLoader";
+import type { DryCompound, SessionBundle, SessionGridRow, SessionMeta } from "../../engine/weekendTypes";
+
+const COMPETITIVE_TYPES = new Set(["Qualifying", "Sprint Qualifying", "Race", "Sprint"]);
 
 function parsePositiveInt(raw: string | undefined): number | null {
   if (raw === undefined || raw.trim() === "") return null;
@@ -21,19 +33,91 @@ function parsePositiveInt(raw: string | undefined): number | null {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-const COMPETITIVE_TYPES = new Set(["Qualifying", "Sprint Qualifying", "Race", "Sprint"]);
-
-function competitiveSeasonStamp(loader: WeekendLoader, season: number): string | null {
-  const index = loader.getIndex(season);
-  const comp = index.sessions.filter((s) => COMPETITIVE_TYPES.has(s.sessionType));
-  if (comp.length === 0) return null;
-  return comp.map((s) => `${s.sessionKey}@${s.fetchedAt}`).join(",");
+function createMemo(dbPath: string) {
+  const memo = new Map<string, unknown>();
+  const fileStamp = () => {
+    try {
+      const st = statSync(dbPath);
+      return `${st.mtimeMs}:${st.size}`;
+    } catch {
+      return "missing";
+    }
+  };
+  return <T>(key: string, compute: () => T): T => {
+    const fullKey = `${fileStamp()}::${key}`;
+    if (memo.has(fullKey)) return memo.get(fullKey) as T;
+    const value = compute();
+    memo.set(fullKey, value);
+    return value;
+  };
 }
 
-export function createWeekendRoutes(loader: WeekendLoader) {
+function sessionWeather(bundle: SessionBundle) {
+  return summarizeSessionWeather(bundle.weather, {
+    sessionDateStart: bundle.session.dateStart,
+    sessionDateEnd: bundle.session.dateEnd,
+  });
+}
+
+function maxBundleLaps(bundle: SessionBundle): number {
+  return Math.max(
+    bundle.laps.reduce((m, l) => (l.lapNumber > m ? l.lapNumber : m), 0),
+    bundle.results.reduce((m, r) => ((r.numberOfLaps ?? 0) > m ? (r.numberOfLaps ?? 0) : m), 0),
+  );
+}
+
+type StatusSet = { status?: number | string };
+
+export function createWeekendRoutes(dbPath: string) {
+  const getOrCompute = createMemo(dbPath);
+
+  const requireAvailable = (set: StatusSet) => {
+    if (hasSessionsDb(dbPath)) return null;
+    set.status = 503;
+    return { error: "SESSIONS_UNAVAILABLE", message: "Sessions database not found." };
+  };
+
+  const resolveSession = (
+    rawKey: string | undefined,
+    set: StatusSet,
+  ): { ok: true; sessionKey: number; meta: SessionMeta } | { ok: false; body: unknown } => {
+    const unavail = requireAvailable(set);
+    if (unavail) return { ok: false, body: unavail };
+    const sessionKey = parsePositiveInt(rawKey);
+    if (sessionKey === null) {
+      set.status = 400;
+      return { ok: false, body: { error: "INVALID_SESSION_KEY", message: "sessionKey must be a positive integer." } };
+    }
+    const meta = loadSessionMeta(dbPath, sessionKey);
+    if (!meta) {
+      set.status = 404;
+      return { ok: false, body: { error: "SESSION_NOT_FOUND", message: `Session ${sessionKey} not found.` } };
+    }
+    return { ok: true, sessionKey, meta };
+  };
+
+  const resolveSeasonStamp = (
+    rawSeason: string | undefined,
+    set: StatusSet,
+  ): { ok: true; season: number; stamp: string } | { ok: false; body: unknown } => {
+    const unavail = requireAvailable(set);
+    if (unavail) return { ok: false, body: unavail };
+    const season = parsePositiveInt(rawSeason);
+    if (season === null) {
+      set.status = 400;
+      return { ok: false, body: { error: "INVALID_SEASON", message: "season must be a positive integer." } };
+    }
+    const comp = loadSessionsIndex(dbPath, season).sessions.filter((s) => COMPETITIVE_TYPES.has(s.sessionType));
+    if (comp.length === 0) {
+      set.status = 404;
+      return { ok: false, body: { error: "SEASON_NOT_FOUND", message: `No competitive sessions found for season ${season}.` } };
+    }
+    return { ok: true, season, stamp: comp.map((s) => `${s.sessionKey}@${s.fetchedAt}`).join(",") };
+  };
+
   return new Elysia({ prefix: "/api/weekend" })
     .get("/", ({ query, set }) => {
-      if (!loader.isAvailable()) {
+      if (!hasSessionsDb(dbPath)) {
         return {
           available: false,
           message: "Sessions database not found. Run `bun run refresh` (or fetch_sessions.py) to fetch OpenF1 session data.",
@@ -45,12 +129,10 @@ export function createWeekendRoutes(loader: WeekendLoader) {
       }
       const seasonParam = parsePositiveInt(typeof query.season === "string" ? query.season : undefined);
       try {
-        const index = loader.getIndex(seasonParam ?? undefined);
+        const index = loadSessionsIndex(dbPath, seasonParam ?? undefined);
         const selectedSeason = seasonParam ?? index.seasons[0] ?? null;
         const sessions =
-          selectedSeason !== null
-            ? index.sessions.filter((s) => s.season === selectedSeason)
-            : index.sessions;
+          selectedSeason !== null ? index.sessions.filter((s) => s.season === selectedSeason) : index.sessions;
 
         const roundMap = new Map<
           number,
@@ -101,32 +183,16 @@ export function createWeekendRoutes(loader: WeekendLoader) {
       }
     })
     .get("/:sessionKey/practice", ({ params, set }) => {
-      if (!loader.isAvailable()) {
-        set.status = 503;
-        return { error: "SESSIONS_UNAVAILABLE", message: "Sessions database not found." };
-      }
-      const sessionKey = parsePositiveInt(params.sessionKey);
-      if (sessionKey === null) {
-        set.status = 400;
-        return { error: "INVALID_SESSION_KEY", message: "sessionKey must be a positive integer." };
-      }
-      const meta = loader.getSessionMeta(sessionKey);
-      if (!meta) {
-        set.status = 404;
-        return { error: "SESSION_NOT_FOUND", message: `Session ${sessionKey} not found.` };
-      }
+      const resolved = resolveSession(params.sessionKey, set);
+      if (!resolved.ok) return resolved.body;
+      const { sessionKey, meta } = resolved;
 
-      return loader.getOrCompute(`practice:${sessionKey}:${meta.fetchedAt}`, () => {
-        const bundle = loader.getSessionBundle(sessionKey)!;
+      return getOrCompute(`practice:${sessionKey}:${meta.fetchedAt}`, () => {
+        const bundle = loadSessionBundle(dbPath, sessionKey)!;
         const cleaned = cleanSessionLaps(bundle);
-        const ref = loader.findReferenceRace(meta.circuitId, meta.season);
-        const refBundle = ref ? loader.getSessionBundle(ref.session.sessionKey) : null;
-        const raceLaps = refBundle
-          ? Math.max(
-              refBundle.laps.reduce((m, l) => (l.lapNumber > m ? l.lapNumber : m), 0),
-              refBundle.results.reduce((m, r) => ((r.numberOfLaps ?? 0) > m ? (r.numberOfLaps ?? 0) : m), 0),
-            )
-          : 57;
+        const ref = findReferenceRaceSession(dbPath, meta.circuitId, meta.season);
+        const refBundle = ref ? loadSessionBundle(dbPath, ref.session.sessionKey) : null;
+        const raceLaps = refBundle ? maxBundleLaps(refBundle) : 57;
         const fuel = { raceLaps: raceLaps > 0 ? raceLaps : 57 };
         return {
           session: bundle.session,
@@ -137,77 +203,46 @@ export function createWeekendRoutes(loader: WeekendLoader) {
           },
           longRuns: analyzeLongRuns(bundle, { fuel }),
           degradation: analyzeDegradation([bundle], { fuel }),
-          weather: summarizeSessionWeather(bundle.weather, {
-            sessionDateStart: bundle.session.dateStart,
-            sessionDateEnd: bundle.session.dateEnd,
-          }),
+          weather: sessionWeather(bundle),
         };
       });
     })
     .get("/:sessionKey/qualifying", ({ params, set }) => {
-      if (!loader.isAvailable()) {
-        set.status = 503;
-        return { error: "SESSIONS_UNAVAILABLE", message: "Sessions database not found." };
-      }
-      const sessionKey = parsePositiveInt(params.sessionKey);
-      if (sessionKey === null) {
-        set.status = 400;
-        return { error: "INVALID_SESSION_KEY", message: "sessionKey must be a positive integer." };
-      }
-      const meta = loader.getSessionMeta(sessionKey);
-      if (!meta) {
-        set.status = 404;
-        return { error: "SESSION_NOT_FOUND", message: `Session ${sessionKey} not found.` };
-      }
+      const resolved = resolveSession(params.sessionKey, set);
+      if (!resolved.ok) return resolved.body;
+      const { sessionKey, meta } = resolved;
 
-      return loader.getOrCompute(`qualifying:${sessionKey}:${meta.fetchedAt}`, () => {
-        const bundle = loader.getSessionBundle(sessionKey)!;
-        return {
-          ...analyzeQualifyingSession(bundle),
-          weather: summarizeSessionWeather(bundle.weather, {
-            sessionDateStart: bundle.session.dateStart,
-            sessionDateEnd: bundle.session.dateEnd,
-          }),
-        };
+      return getOrCompute(`qualifying:${sessionKey}:${meta.fetchedAt}`, () => {
+        const bundle = loadSessionBundle(dbPath, sessionKey)!;
+        return { ...analyzeQualifyingSession(bundle), weather: sessionWeather(bundle) };
       });
     })
     .get("/:sessionKey/race", ({ params, set }) => {
-      if (!loader.isAvailable()) {
-        set.status = 503;
-        return { error: "SESSIONS_UNAVAILABLE", message: "Sessions database not found." };
-      }
-      const sessionKey = parsePositiveInt(params.sessionKey);
-      if (sessionKey === null) {
-        set.status = 400;
-        return { error: "INVALID_SESSION_KEY", message: "sessionKey must be a positive integer." };
-      }
-      const meta = loader.getSessionMeta(sessionKey);
-      if (!meta) {
-        set.status = 404;
-        return { error: "SESSION_NOT_FOUND", message: `Session ${sessionKey} not found.` };
-      }
+      const resolved = resolveSession(params.sessionKey, set);
+      if (!resolved.ok) return resolved.body;
+      const { sessionKey, meta } = resolved;
 
-      const qualiMeta = loader.findRoundQualifying(meta.season, meta.round, meta.sessionType);
+      const qualiMeta = findRoundQualifyingSession(dbPath, meta.season, meta.round, meta.sessionType);
       const gridStamp = qualiMeta ? `${qualiMeta.sessionKey}@${qualiMeta.fetchedAt}` : "none";
 
-      let gpRefMeta = null;
+      let gpRefMeta: SessionMeta | null = null;
       let gpRefStamp = "self";
       if (meta.sessionType === "Sprint") {
-        const seasonIndex = loader.getIndex(meta.season);
+        const seasonIndex = loadSessionsIndex(dbPath, meta.season);
         gpRefMeta =
           seasonIndex.sessions.find((s) => s.round === meta.round && s.sessionType === "Race") ??
-          loader.findReferenceRace(meta.circuitId, meta.season)?.session ??
+          findReferenceRaceSession(dbPath, meta.circuitId, meta.season)?.session ??
           null;
         gpRefStamp = gpRefMeta ? `${gpRefMeta.sessionKey}@${gpRefMeta.fetchedAt}` : "none";
       }
 
-      return loader.getOrCompute(`race:${sessionKey}:${meta.fetchedAt}:grid:${gridStamp}:gp:${gpRefStamp}`, () => {
-        const bundle = loader.getSessionBundle(sessionKey)!;
+      return getOrCompute(`race:${sessionKey}:${meta.fetchedAt}:grid:${gridStamp}:gp:${gpRefStamp}`, () => {
+        const bundle = loadSessionBundle(dbPath, sessionKey)!;
         let startingGrid: SessionGridRow[] = [];
         let gridSource: RaceGridSource = "none";
 
         if (qualiMeta) {
-          const qualiBundle = loader.getSessionBundle(qualiMeta.sessionKey);
+          const qualiBundle = loadSessionBundle(dbPath, qualiMeta.sessionKey);
           if (qualiBundle && qualiBundle.startingGrid.length > 0) {
             startingGrid = qualiBundle.startingGrid;
             gridSource = "starting_grid";
@@ -231,36 +266,28 @@ export function createWeekendRoutes(loader: WeekendLoader) {
 
         let gpRaceLaps: number | null = null;
         if (gpRefMeta) {
-          const gpBundle = loader.getSessionBundle(gpRefMeta.sessionKey);
+          const gpBundle = loadSessionBundle(dbPath, gpRefMeta.sessionKey);
           if (gpBundle) {
-            const maxLaps = Math.max(
-              gpBundle.laps.reduce((m, l) => (l.lapNumber > m ? l.lapNumber : m), 0),
-              gpBundle.results.reduce((m, r) => ((r.numberOfLaps ?? 0) > m ? (r.numberOfLaps ?? 0) : m), 0),
-            );
+            const maxLaps = maxBundleLaps(gpBundle);
             if (maxLaps > 0) gpRaceLaps = maxLaps;
           }
         }
 
         return {
           ...analyzeRaceSession(bundle, { startingGrid, gridSource, gpRaceLaps }),
-          weather: summarizeSessionWeather(bundle.weather, {
-            sessionDateStart: bundle.session.dateStart,
-            sessionDateEnd: bundle.session.dateEnd,
-          }),
+          weather: sessionWeather(bundle),
         };
       });
     })
     .get("/round/:round/strategy", ({ params, query, set }) => {
-      if (!loader.isAvailable()) {
-        set.status = 503;
-        return { error: "SESSIONS_UNAVAILABLE", message: "Sessions database not found." };
-      }
+      const unavail = requireAvailable(set);
+      if (unavail) return unavail;
       const round = parsePositiveInt(params.round);
       if (round === null) {
         set.status = 400;
         return { error: "INVALID_ROUND", message: "round must be a positive integer." };
       }
-      const index = loader.getIndex();
+      const index = loadSessionsIndex(dbPath);
       const seasonParam = parsePositiveInt(typeof query.season === "string" ? query.season : undefined);
       const season = seasonParam ?? index.seasons[0];
       if (!season) {
@@ -275,15 +302,15 @@ export function createWeekendRoutes(loader: WeekendLoader) {
       }
 
       const first = roundSessions[0]!;
-      const ref = loader.findReferenceRace(first.circuitId, season);
+      const ref = findReferenceRaceSession(dbPath, first.circuitId, season);
       const stamp = [
         ...roundSessions.map((s) => `${s.sessionKey}@${s.fetchedAt}`),
         ref ? `ref:${ref.session.sessionKey}@${ref.session.fetchedAt}` : "ref:none",
       ].join(",");
 
-      return loader.getOrCompute(`strategy:${season}:${round}:${stamp}`, () => {
-        const practiceBundles = loader.getRoundPracticeBundles(season, round);
-        const refBundle = ref ? loader.getSessionBundle(ref.session.sessionKey) : null;
+      return getOrCompute(`strategy:${season}:${round}:${stamp}`, () => {
+        const practiceBundles = loadRoundPracticeBundles(dbPath, season, round);
+        const refBundle = ref ? loadSessionBundle(dbPath, ref.session.sessionKey) : null;
         const pitLoss = refBundle
           ? estimateCircuitPitLoss(refBundle, { isSameSeasonFallback: ref!.isSameSeasonFallback })
           : null;
@@ -328,59 +355,23 @@ export function createWeekendRoutes(loader: WeekendLoader) {
         };
       });
     })
-    .get("/season/:season/h2h", ({ params, query, set }) => {
-      if (!loader.isAvailable()) {
-        set.status = 503;
-        return { error: "SESSIONS_UNAVAILABLE", message: "Sessions database not found." };
-      }
-      const season = parsePositiveInt(params.season);
-      if (season === null) {
-        set.status = 400;
-        return { error: "INVALID_SEASON", message: "season must be a positive integer." };
-      }
-      const stamp = competitiveSeasonStamp(loader, season);
-      if (stamp === null) {
-        set.status = 404;
-        return { error: "SEASON_NOT_FOUND", message: `No competitive sessions found for season ${season}.` };
-      }
+    .get("/season/:season/h2h", ({ params, set }) => {
+      const resolved = resolveSeasonStamp(params.season, set);
+      if (!resolved.ok) return resolved.body;
+      const { season, stamp } = resolved;
 
-      const cached = loader.getOrCompute(`h2h:${season}:${stamp}`, () => {
-        const dataset = loader.getSeasonOverview(season)!;
-        return {
-          dataset,
-          catalog: buildSeasonH2hCatalog(dataset),
-        };
+      return getOrCompute(`h2h:${season}:${stamp}`, () => {
+        const dataset = loadSeasonOverviewData(dbPath, season)!;
+        return { ...buildSeasonH2hCatalog(dataset), dataset };
       });
-
-      const driverA = typeof query.driverA === "string" ? query.driverA.trim() : "";
-      const driverB = typeof query.driverB === "string" ? query.driverB.trim() : "";
-      const selectedComparison =
-        driverA && driverB ? computeDriverH2h(cached.dataset, driverA, driverB) : undefined;
-
-      return {
-        ...cached.catalog,
-        dataset: cached.dataset,
-        ...(selectedComparison !== undefined ? { selectedComparison } : {}),
-      };
     })
     .get("/season/:season/standings", ({ params, set }) => {
-      if (!loader.isAvailable()) {
-        set.status = 503;
-        return { error: "SESSIONS_UNAVAILABLE", message: "Sessions database not found." };
-      }
-      const season = parsePositiveInt(params.season);
-      if (season === null) {
-        set.status = 400;
-        return { error: "INVALID_SEASON", message: "season must be a positive integer." };
-      }
-      const stamp = competitiveSeasonStamp(loader, season);
-      if (stamp === null) {
-        set.status = 404;
-        return { error: "SEASON_NOT_FOUND", message: `No competitive sessions found for season ${season}.` };
-      }
+      const resolved = resolveSeasonStamp(params.season, set);
+      if (!resolved.ok) return resolved.body;
+      const { season, stamp } = resolved;
 
-      return loader.getOrCompute(`standings:${season}:${stamp}`, () => {
-        const dataset = loader.getSeasonOverview(season)!;
+      return getOrCompute(`standings:${season}:${stamp}`, () => {
+        const dataset = loadSeasonOverviewData(dbPath, season)!;
         return computeStandingsTrend(dataset);
       });
     });

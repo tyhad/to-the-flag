@@ -1,20 +1,20 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import type { OddsResult } from "../../engine/odds";
 import type { SeasonState } from "../../engine";
 import { useViewReveal } from "../motion";
 import type { TowerTab } from "../viewModel/tower";
-import { useHealth } from "../useHealth";
+import { canUndo, initialWorkspace, workspaceReducer } from "../viewModel/workspace";
+import { resolveBrowserStorage } from "../viewModel/guards";
+import { readTitleInfo, writeTitleInfo, type TitleInfoMode } from "../viewModel/titleInfo";
 import { useAccess } from "../useAccess";
 import { useGrid } from "../useGrid";
 import { useScenarioStore } from "../useScenarioStore";
 import { useSeason } from "../useSeason";
 import { useStrip } from "../useStrip";
-import { useTitleInfo } from "../useTitleInfo";
-import { useWorkspace } from "../useWorkspace";
 import { useFreshness } from "../useFreshness";
 import { useLiveMode } from "../useLiveMode";
 import { loadMessage, type SeasonLoad } from "../viewModel/season";
-import type { HealthState } from "../viewModel/health";
+import { parseHealthResponse, type HealthState } from "../viewModel/health";
 import { effectiveWorkspaceForLive, liveToggleLabel, liveToggleTone } from "../viewModel/liveMode";
 import { dataNotice, type DataNotice } from "../viewModel/dataNotice";
 import { DataNoticeBanner } from "./DataNoticeBanner";
@@ -58,15 +58,8 @@ function Frame({
   const hasNotice = Boolean(notice || newDataNotice);
 
   return (
-    <>
-      <a
-        href="#standings"
-        className="type-label absolute left-3 top-3 z-10 -translate-y-20 rounded-control bg-accent-fill px-3 py-2 text-text focus:translate-y-0"
-      >
-        Skip to standings
-      </a>
-      <div className="flex h-full flex-col gap-3 p-3">
-        <Header
+    <div className="flex h-full flex-col gap-3 p-3">
+      <Header
           health={health}
           phase={phase}
           liveToggle={liveToggle}
@@ -116,8 +109,7 @@ function Frame({
           </div>
         </div>
         {strip}
-      </div>
-    </>
+    </div>
   );
 }
 
@@ -135,7 +127,12 @@ function Loaded({
   reloadSeason: () => Promise<boolean>;
   appMode: AppModeControl;
 }) {
-  const [workspace, dispatch] = useWorkspace(state);
+  const [workspace, dispatch] = useReducer(
+    (current: ReturnType<typeof initialWorkspace>, message: Parameters<typeof workspaceReducer>[2]) =>
+      workspaceReducer(state, current, message),
+    state,
+    initialWorkspace,
+  );
   const store = useScenarioStore();
   const strip = useStrip(state, workspace, dispatch, store);
   const { compare } = strip;
@@ -144,7 +141,13 @@ function Loaded({
   // Which starting grid is in use. "Use OpenF1 grid" refreshes the season so the odds follow the change.
   const grid = useGrid(reloadSeason);
   // The "Title info" choice is shared by the table and the PNG card.
-  const [titleInfo, setTitleInfo] = useTitleInfo();
+  const [titleInfo, setTitleInfoState] = useState<TitleInfoMode>(() =>
+    readTitleInfo(resolveBrowserStorage("local")),
+  );
+  const setTitleInfo = useCallback((next: TitleInfoMode) => {
+    setTitleInfoState(next);
+    writeTitleInfo(next, resolveBrowserStorage("local"));
+  }, []);
 
   // Latest WDC odds result from the "Likely?" tab — null until the tab is opened and odds arrive.
   const [oddsResult, setOddsResult] = useState<OddsResult | null>(null);
@@ -162,6 +165,27 @@ function Loaded({
   };
 
   const isEditing = Object.keys(workspace.scenario.locks).length > 0;
+  const undoAvailable = canUndo(workspace);
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!undoAvailable) return;
+      e.preventDefault();
+      dispatch({ type: "undo" });
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [undoAvailable, dispatch]);
   const freshness = useFreshness({
     baseline: {
       asOfRound: state.asOfRound,
@@ -200,6 +224,7 @@ function Loaded({
           state={state}
           workspace={effectiveWorkspace}
           dispatch={dispatch}
+          standingsTab={standingsTab}
           onOddsResult={setOddsResult}
           grid={{ controls: grid, canWrite: access.canWrite, verdict: access.verdict }}
         />
@@ -214,6 +239,7 @@ function Loaded({
           oddsResult={oddsResult}
           titleInfoMode={titleInfo}
           standingsTab={standingsTab}
+          dispatch={dispatch}
         />
       }
       notice={dataNotice(state.health, state.asOfRound)}
@@ -228,14 +254,29 @@ function initialAppMode(): AppMode {
 }
 
 export function AppShell() {
-  const health = useHealth();
+  const [health, setHealth] = useState<HealthState>({ status: "loading" });
+  useEffect(() => {
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const res = await fetch("/api/health", { signal: controller.signal });
+        const body: unknown = await res.json().catch(() => null);
+        setHealth(parseHealthResponse(res.ok, body));
+      } catch {
+        if (!controller.signal.aborted) setHealth({ status: "error", message: null });
+      }
+    })();
+    return () => controller.abort();
+  }, []);
   const [season, reloadSeason] = useSeason();
   const [mode, setMode] = useState<AppMode>(initialAppMode);
+  const [everWeekend, setEverWeekend] = useState(mode === "weekend");
   const [showRounds, setShowRounds] = useState(true);
   const workspaceRef = useRef<HTMLDivElement>(null);
   useViewReveal(workspaceRef, mode, mode === "weekend" ? 1 : -1);
 
   const handleModeChange = (next: AppMode) => {
+    if (next === "weekend") setEverWeekend(true);
     setMode(next);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -247,46 +288,57 @@ export function AppShell() {
 
   const appMode: AppModeControl = { mode, onChange: handleModeChange };
 
-  if (mode === "weekend") {
-    return (
-      <div ref={workspaceRef} className="flex h-full flex-col gap-3 p-3">
-        <Header
-          health={health}
-          phase={season.status === "ready" ? seasonPhase(season.state) : "running"}
-          appMode={appMode}
-          leftToggle={{ open: showRounds, onToggle: () => setShowRounds((v) => !v), label: "Rounds" }}
-        />
-        <WeekendShell showRounds={showRounds} />
-      </div>
-    );
-  }
-
   return (
     <div ref={workspaceRef} className="h-full">
-      {season.status === "ready" ? (
-        <Loaded
-          health={health}
-          season={season}
-          state={season.state}
-          reloadSeason={reloadSeason}
-          appMode={appMode}
-        />
-      ) : (
-        <Frame
-          health={health}
-          appMode={appMode}
-          sessions={
-            <SessionsPlaceholder
-              title={season.status === "loading" ? "Loading sessions" : "Sessions not loaded"}
-              message={season.status === "error" ? loadMessage(season) : null}
-            />
-          }
-          standings={<StandingsPanel season={season} />}
-          analysis={<AnalysisPlaceholder />}
-          strip={<ScenarioStripPlaceholder />}
-          notice={null}
-        />
-      )}
+      <a
+        href={mode === "weekend" ? "#weekend-main" : "#standings"}
+        className="type-label absolute left-3 top-3 z-20 -translate-y-20 rounded-control bg-accent-fill px-3 py-2 text-text focus:translate-y-0"
+      >
+        {mode === "weekend" ? "Skip to weekend analysis" : "Skip to standings"}
+      </a>
+
+      <div hidden={mode !== "title"} inert={mode !== "title" || undefined} className="h-full">
+        {season.status === "ready" ? (
+          <Loaded
+            health={health}
+            season={season}
+            state={season.state}
+            reloadSeason={reloadSeason}
+            appMode={appMode}
+          />
+        ) : (
+          <Frame
+            health={health}
+            appMode={appMode}
+            sessions={
+              <SessionsPlaceholder
+                title={season.status === "loading" ? "Loading sessions" : "Sessions not loaded"}
+                message={season.status === "error" ? loadMessage(season) : null}
+              />
+            }
+            standings={<StandingsPanel season={season} />}
+            analysis={<AnalysisPlaceholder />}
+            strip={<ScenarioStripPlaceholder />}
+            notice={null}
+          />
+        )}
+      </div>
+
+      {everWeekend || mode === "weekend" ? (
+        <div
+          hidden={mode !== "weekend"}
+          inert={mode !== "weekend" || undefined}
+          className="flex h-full flex-col gap-3 p-3"
+        >
+          <Header
+            health={health}
+            phase={season.status === "ready" ? seasonPhase(season.state) : "running"}
+            appMode={appMode}
+            leftToggle={{ open: showRounds, onToggle: () => setShowRounds((v) => !v), label: "Rounds" }}
+          />
+          <WeekendShell showRounds={showRounds} />
+        </div>
+      ) : null}
     </div>
   );
 }

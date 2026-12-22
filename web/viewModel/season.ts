@@ -7,9 +7,7 @@ export type SeasonLoad =
   | { status: "ready"; state: SeasonState }
   | { status: "error"; message: string | null };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+import { isRecord } from "./guards";
 
 /** Enough of a check to refuse a body the engine would crash on. The server is the real validator. */
 function looksLikeSeasonState(body: unknown): body is SeasonState {

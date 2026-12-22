@@ -5,11 +5,15 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StandingsPanel } from "../web/components/StandingsPanel";
-import { TitleInfoSwitch } from "../web/components/TitleInfoSwitch";
 import { Tower } from "../web/components/Tower";
-import { TOWER_COLUMNS, TOWER_COLUMNS_PLAIN } from "../web/components/TowerRow";
-import { useTitleInfo } from "../web/useTitleInfo";
-import { TITLE_INFO_STORAGE_KEY, type TitleInfoMode, type TitleInfoStorage } from "../web/viewModel/titleInfo";
+import {
+  TOWER_COLUMNS,
+  TOWER_COLUMNS_COMPACT,
+  TOWER_COLUMNS_PLAIN,
+  TOWER_COLUMNS_PLAIN_COMPACT,
+} from "../web/components/TowerRow";
+import type { SimpleStorage } from "../web/viewModel/guards";
+import { TITLE_INFO_STORAGE_KEY, readTitleInfo, type TitleInfoMode } from "../web/viewModel/titleInfo";
 import { buildTowerRows } from "../web/viewModel/tower";
 import { makeState } from "./helpers";
 
@@ -35,7 +39,8 @@ const early = makeState({
 const noop = () => {};
 
 describe("TitleInfoSwitch", () => {
-  const render = (mode: TitleInfoMode) => renderToStaticMarkup(<TitleInfoSwitch mode={mode} onChange={noop} />);
+  const render = (mode: TitleInfoMode) =>
+    renderToStaticMarkup(<StandingsPanel season={{ status: "ready", state }} titleInfo={{ mode, onChange: noop }} />);
   const radios = (html: string) =>
     [...html.matchAll(/<button[^>]*role="radio"[^>]*>(.*?)<\/button>/g)].map((m) => ({
       tag: m[0],
@@ -84,27 +89,15 @@ describe("TitleInfoSwitch", () => {
   });
 });
 
-describe("useTitleInfo", () => {
-  function Probe({ storage }: { storage?: TitleInfoStorage }) {
-    const [mode] = useTitleInfo(storage);
-    return <span data-mode={mode}>{mode}</span>;
-  }
-  const modeOf = (storage?: TitleInfoStorage) => renderToStaticMarkup(<Probe storage={storage} />);
-
-  test("the default is auto (no storage in this environment)", () => {
-    expect(modeOf()).toContain('data-mode="auto"');
-  });
-
-  test("starts from the remembered choice", () => {
-    const storage: TitleInfoStorage = {
+describe("title info storage defaults", () => {
+  test("missing or blocked storage gives the default, auto", () => {
+    expect(readTitleInfo(undefined)).toBe("auto");
+    const stored: SimpleStorage = {
       getItem: (key) => (key === TITLE_INFO_STORAGE_KEY ? "off" : null),
       setItem: () => {},
     };
-    expect(modeOf(storage)).toContain('data-mode="off"');
-  });
-
-  test("storage that throws gives the default", () => {
-    const storage: TitleInfoStorage = {
+    expect(readTitleInfo(stored)).toBe("off");
+    const blocked: SimpleStorage = {
       getItem: () => {
         throw new Error("blocked");
       },
@@ -112,7 +105,7 @@ describe("useTitleInfo", () => {
         throw new Error("blocked");
       },
     };
-    expect(modeOf(storage)).toContain('data-mode="auto"');
+    expect(readTitleInfo(blocked)).toBe("auto");
   });
 });
 
@@ -144,9 +137,11 @@ describe("Tower with the title info hidden", () => {
   });
 
   test("rows use the four-column template, not the six-column one", () => {
-    expect(html).toContain(TOWER_COLUMNS_PLAIN);
+    expect(html).toContain(TOWER_COLUMNS_PLAIN_COMPACT);
+    expect(html).not.toContain(TOWER_COLUMNS_COMPACT);
     expect(html).not.toContain(TOWER_COLUMNS);
     expect(TOWER_COLUMNS_PLAIN.replace(/^grid-cols-\[|\]$/g, "").split("_")).toHaveLength(4);
+    expect(TOWER_COLUMNS_PLAIN_COMPACT.replace(/^grid-cols-\[|\]$/g, "").split("_")).toHaveLength(4);
   });
 
   test("nothing is struck through", () => {
@@ -157,7 +152,7 @@ describe("Tower with the title info hidden", () => {
     const shown = renderToStaticMarkup(<Tower rows={rows} label="Drivers' championship" />);
     expect(shown).toContain(">No title<");
     expect(shown).toContain(">Best<");
-    expect(shown).toContain(TOWER_COLUMNS);
+    expect(shown).toContain(TOWER_COLUMNS_COMPACT);
   });
 });
 

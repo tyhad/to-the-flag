@@ -12,6 +12,7 @@
  *  - No function modifies its input.
  */
 import { activeDrivers } from "./sessions";
+import { teamCars } from "./teams";
 import type { SeasonState } from "./types";
 
 /** A grid that cannot be used. `problems` has one plain-words sentence per problem. */
@@ -295,4 +296,39 @@ export function resolveGrid(state: SeasonState, override: GridOverride | null): 
     overrideValid: true,
     differs: data !== null && data.source === "openf1" && !sameGrid(manual, upcoming!.grid),
   };
+}
+
+/** One row of the effective starting grid, shared by the overlay feed and export views. */
+export interface GridRow {
+  /** Starting place, 1-based; pit-lane starters come after everyone else. */
+  position: number;
+  driver: string;
+  name: string;
+  /** The constructor id, or empty when unknown. */
+  team: string;
+  /** True for a pit-lane start (only a manual grid knows which drivers those are). */
+  pit: boolean;
+  source: GridSourceKind;
+}
+
+/** The effective grid as rows, pole first: everyone on the grid, then the pit-lane starters in the order given. */
+export function buildGridRows(
+  state: SeasonState,
+  effective: { order: readonly string[]; pit: readonly string[]; source: GridSourceKind },
+): GridRow[] {
+  const names = new Map(state.drivers.map((d) => [d.code, d.name]));
+  const teams = new Map<string, string>();
+  for (const [team, codes] of teamCars(state)) for (const code of codes) teams.set(code, team);
+  const row = (code: string, position: number, pit: boolean): GridRow => ({
+    position,
+    driver: code,
+    name: names.get(code) ?? code,
+    team: teams.get(code) ?? "",
+    pit,
+    source: effective.source,
+  });
+  return [
+    ...effective.order.map((code, i) => row(code, i + 1, false)),
+    ...effective.pit.map((code, i) => row(code, effective.order.length + i + 1, true)),
+  ];
 }

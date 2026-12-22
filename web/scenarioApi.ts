@@ -21,10 +21,6 @@ export function setApiToken(token: string | null): void {
   apiToken = token;
 }
 
-export function getApiToken(): string | null {
-  return apiToken;
-}
-
 export function setOnUnauthorized(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }

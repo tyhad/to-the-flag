@@ -84,6 +84,8 @@ describe("TokenDialog markup", () => {
     expect(html).toContain('type="password"');
     expect(html).toContain("Save token");
     expect(html).toContain("Cancel");
+    expect(html).toContain("bg-s0/80");
+    expect(html).not.toContain("bg-black/60");
   });
 });
 

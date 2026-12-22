@@ -75,18 +75,6 @@ export interface ForecastState {
 
 export const initialForecastState: ForecastState = { status: "idle", forecast: null, error: null, durationMs: null };
 
-/** The inputs changed and a new calculation is due. Returns the same object if that is already the case. */
-export function markForecastCalculating(state: ForecastState): ForecastState {
-  if (state.status === "calculating" && state.error === null) return state;
-  return { ...state, status: "calculating", error: null };
-}
-
-/** There is nothing to calculate (no grid yet, or the tab is not shown). */
-export function markForecastIdle(state: ForecastState): ForecastState {
-  if (state.status === "idle") return state;
-  return { ...state, status: "idle", error: null };
-}
-
 /** A problem that did not come from a request, for example a worker that cannot start. */
 export function failForecast(state: ForecastState, message: string): ForecastState {
   return { ...state, status: "error", error: message };

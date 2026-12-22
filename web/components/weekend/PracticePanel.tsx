@@ -7,6 +7,7 @@ import {
   formatDeltaSec,
   formatLapSec,
   formatSlopeSec,
+  formatWeekendError,
   getPracticeSessions,
   type PracticeResponse,
   type WeekendRoundSummary,
@@ -94,6 +95,7 @@ export function PracticePanel({
             <button
               key={s.sessionKey}
               type="button"
+              aria-pressed={s.sessionKey === selectedSessionKey}
               onClick={() => onSelectSession(s.sessionKey)}
               className={`type-label h-8 rounded-control border px-3 transition-colors duration-150 ${
                 s.sessionKey === selectedSessionKey
@@ -117,11 +119,20 @@ export function PracticePanel({
           No practice sessions available for this round yet.
         </p>
       ) : state.status === "loading" ? (
-        <p className="p-4 text-sm text-text-3">Loading practice analysis…</p>
+        <p role="status" className="p-4 text-sm text-text-3">Loading practice analysis…</p>
       ) : state.status === "error" ? (
-        <p className="rounded-control bg-s2 p-4 text-sm text-red">
-          Failed to load practice analysis: {state.error}
-        </p>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-s2 p-4 text-sm text-red">
+          <span>Failed to load practice analysis: {formatWeekendError(state.error)}</span>
+          {state.retry ? (
+            <button
+              type="button"
+              onClick={state.retry}
+              className="type-label h-8 rounded-control border border-line px-3 text-text-2 hover:border-accent-hover hover:text-text"
+            >
+              Try again
+            </button>
+          ) : null}
+        </div>
       ) : data ? (
         <>
           <WeatherStrip weather={data.weather} />
@@ -177,6 +188,7 @@ export function PracticePanel({
                     <button
                       key={c.compound}
                       type="button"
+                      aria-pressed={isActive}
                       onClick={() => setSelectedCompound(c.compound)}
                       className={`rounded-control border p-3 text-left transition-colors duration-150 ${
                         isActive ? "border-accent bg-s2" : "border-line bg-s0/40 hover:border-accent-hover"

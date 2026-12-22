@@ -16,30 +16,19 @@ export function TokenDialog({ open, onClose, onSubmit }: TokenDialogProps) {
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (open) {
-      setToken("");
-      setError(null);
-      setBusy(false);
-      requestAnimationFrame(() => {
-        inputRef.current?.focus();
-      });
-    }
-  }, [open]);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+    setToken("");
+    setError(null);
+    setBusy(false);
+    const el = dialogRef.current;
+    if (el && !el.open && typeof el.showModal === "function") el.showModal();
+    return () => {
+      if (el?.open) el.close();
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -58,19 +47,21 @@ export function TokenDialog({ open, onClose, onSubmit }: TokenDialogProps) {
   }
 
   return (
-    <div
-      role="presentation"
+    <dialog
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="token-dialog-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="m-auto w-full max-w-md overflow-visible bg-transparent p-4 text-text backdrop:bg-s0/80"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="token-dialog-title"
-        className="animate-dialog-in flex w-full max-w-md flex-col gap-4 rounded-panel border border-line bg-s1 p-5"
-      >
+      <div className="animate-dialog-in flex w-full flex-col gap-4 rounded-panel border border-line bg-s1 p-5">
         <div className="flex flex-col gap-1">
           <h2 id="token-dialog-title" className="type-title text-text">
             Enter write token
@@ -86,9 +77,9 @@ export function TokenDialog({ open, onClose, onSubmit }: TokenDialogProps) {
               Write token
             </label>
             <input
-              ref={inputRef}
               id="ttf-write-token-input"
               type="password"
+              autoFocus
               autoComplete="off"
               value={token}
               onChange={(e) => setToken(e.target.value)}
@@ -135,6 +126,6 @@ export function TokenDialog({ open, onClose, onSubmit }: TokenDialogProps) {
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }

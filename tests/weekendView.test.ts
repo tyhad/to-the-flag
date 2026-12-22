@@ -11,6 +11,8 @@ import {
   formatDeltaSec,
   formatGridDelta,
   formatLapSec,
+  formatPitLossLabel,
+  formatPitLossMethod,
   formatQualiGap,
   formatRaceDuration,
   formatRaceGap,
@@ -18,6 +20,7 @@ import {
   formatSlopeSec,
   formatTempC,
   formatTempDeltaC,
+  formatWeekendError,
   formatWindMs,
   getRaceSessions,
   neutralizationColorVar,
@@ -260,5 +263,18 @@ describe("web/viewModel/weekend", () => {
 
     expect(computeFuelAnchorLapSec([{ laps: [] }] as never, fuel.fuelPerLapSec)).toBeNull();
     expect(buildRaceFuelTrendSeries(fuel, null)).toBeNull();
+  });
+
+  test("formats Weekend pit-loss enums, labels, and HTTP errors in plain language", () => {
+    expect(formatPitLossMethod("net_race_loss")).toBe("Net race pit loss");
+    expect(formatPitLossMethod("lane_duration")).toBe("Pit-lane duration");
+    expect(formatPitLossMethod("none")).toBe("No pit-loss sample");
+    expect(formatPitLossMethod("custom_method")).toBe("custom method");
+    expect(formatPitLossLabel("2026 race (same-season test)")).toBe("2026 race (same-season race)");
+    expect(formatPitLossLabel("2025 reference")).toBe("2025 reference");
+    expect(formatWeekendError("HTTP 500")).toBe("Server error (HTTP 500). Try again.");
+    expect(formatWeekendError("HTTP 503")).toBe("Session database unavailable (HTTP 503).");
+    expect(formatWeekendError("HTTP 404")).toBe("Session data not found (HTTP 404).");
+    expect(formatWeekendError(null)).toBe("Could not load session data. Try again.");
   });
 });

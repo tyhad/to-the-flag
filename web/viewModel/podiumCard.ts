@@ -10,9 +10,10 @@ import {
   buildBrandLockupCommands,
   buildCanvasBgCommands,
   buildEditorialFooterCommands,
-  buildSkewedBadgeCommands,
+  buildPillCommands,
   cardDimensions,
   exportPalette,
+  truncate,
   type DrawCommand,
   type ExportTheme,
 } from "./card";
@@ -154,10 +155,6 @@ const PAD_BOTTOM = 52;
 /** The step heights, as a share of the space there is. P1 is the tallest. */
 const HEIGHT_RATIO: Record<1 | 2 | 3, number> = { 1: 0.9, 2: 0.76, 3: 0.64 };
 const LEFT_TO_RIGHT: (1 | 2 | 3)[] = [2, 1, 3];
-
-function truncate(text: string, maxLength: number): string {
-  return text.length <= maxLength ? text : text.slice(0, maxLength - 1) + "…";
-}
 
 /** Where everything goes on the 4:5 (1080×1350) canvas. */
 export function layoutPodiumCard(view: PodiumCardView, theme: ExportTheme = "dark"): PodiumCardLayout {
@@ -329,13 +326,14 @@ export function buildPodiumCard(view: PodiumCardView, theme: ExportTheme = "dark
   const rightX = layout.panel.x + layout.panel.w;
   const brandY = layout.panel.y + 18;
 
-  const badge = buildSkewedBadgeCommands(layout.mode.text, layout.mode.x, layout.mode.y, {
+  const badge = buildPillCommands(layout.mode.text, layout.mode.x, layout.mode.y, {
     fill: view.mode === "prediction" ? p.sageTint : p.bgElevated,
     stroke: view.mode === "prediction" ? p.sageBorder : p.borderHairline,
     textColor: layout.mode.fill,
     fontSize: 14,
     height: 34,
     padX: 16,
+    skewed: true,
   });
 
   const commands: DrawCommand[] = [

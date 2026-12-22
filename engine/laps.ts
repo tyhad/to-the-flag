@@ -35,31 +35,17 @@ export interface CleanLapsResult {
   };
 }
 
-const ISO_UTC_RE =
-  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|([+-])(\d{2}):(\d{2}))?$/;
+const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?$/;
 
-/** Pure ISO-8601 UTC timestamp parser using Date.UTC (never `new Date(`). */
+/** Pure ISO-8601 UTC timestamp parser (never `new Date(`). */
 export function parseIsoUtcMs(iso: string | null | undefined): number | null {
   if (!iso) return null;
-  const match = ISO_UTC_RE.exec(iso.trim());
-  if (!match) return null;
-
-  const year = Number(match[1]);
-  const month = Number(match[2]) - 1;
-  const day = Number(match[3]);
-  const hour = Number(match[4]);
-  const minute = Number(match[5]);
-  const second = Number(match[6]);
-  const fracRaw = match[7] ?? "";
-  const ms = fracRaw.length > 0 ? Math.round(Number(`0.${fracRaw}`) * 1000) : 0;
-
-  let utcMs = Date.UTC(year, month, day, hour, minute, second, ms);
-  if (match[9] && match[10] && match[11]) {
-    const sign = match[9] === "+" ? 1 : -1;
-    const offMin = Number(match[10]) * 60 + Number(match[11]);
-    utcMs -= sign * offMin * 60_000;
-  }
-  return Number.isFinite(utcMs) ? utcMs : null;
+  const trimmed = iso.trim();
+  if (!ISO_UTC_RE.test(trimmed)) return null;
+  const normalized = trimmed.replace(" ", "T");
+  const hasTz = /(?:Z|[+-]\d{2}:\d{2})$/.test(normalized);
+  const ms = Date.parse(hasTz ? normalized : `${normalized}Z`);
+  return Number.isFinite(ms) ? ms : null;
 }
 
 export function isDryCompound(c: string | null | undefined): c is DryCompound {

@@ -69,11 +69,6 @@ export interface SeasonState {
   upcomingGrid?: UpcomingGrid;
   /** weekend session timetable (FP1..Race) from F1GStats `sessions` table, when present */
   weekendSessions?: WeekendSession[];
-  /**
-   * The season before this one (Phase 11, D62): the caller attaches it, the engine reads no files. The strength fit
-   * uses its race sessions when `priorCarryover` is above 0. It must be exactly `season - 1`.
-   */
-  prior?: SeasonState;
 }
 
 export interface SessionLock {

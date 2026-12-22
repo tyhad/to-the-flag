@@ -3,20 +3,10 @@
  * No I/O or network calls.
  */
 import { timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import { validateAllowedHosts } from "./hosts";
 
-function isValidIpv4Octet(part: string): boolean {
-  if (!/^\d+$/.test(part)) return false;
-  const num = Number(part);
-  return num >= 0 && num <= 255 && String(num) === part;
-}
-
-function is127Ipv4(ip: string): boolean {
-  const parts = ip.split(".");
-  if (parts.length !== 4) return false;
-  if (parts[0] !== "127") return false;
-  return parts.slice(1).every(isValidIpv4Octet);
-}
+const is127Ipv4 = (ip: string): boolean => isIP(ip) === 4 && ip.startsWith("127.");
 
 /**
  * Returns true for 127.0.0.0/8, ::1, and IPv4-mapped IPv6 ::ffff:127.x.x.x.

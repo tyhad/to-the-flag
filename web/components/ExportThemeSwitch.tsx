@@ -1,11 +1,16 @@
-import { useRef, type KeyboardEvent } from "react";
 import {
   EXPORT_THEMES,
   EXPORT_THEME_HINTS,
   EXPORT_THEME_LABELS,
-  nextExportTheme,
   type ExportTheme,
 } from "../viewModel/exportTheme";
+import { SegmentedRadio } from "./SegmentedRadio";
+
+const OPTIONS = EXPORT_THEMES.map((id) => ({
+  id,
+  label: EXPORT_THEME_LABELS[id],
+  hint: EXPORT_THEME_HINTS[id],
+}));
 
 /**
  * Compact segmented two-way radio group ("Dark | Light") for PNG export theme selection.
@@ -18,47 +23,14 @@ export function ExportThemeSwitch({
   theme: ExportTheme;
   onChange: (theme: ExportTheme) => void;
 }) {
-  const refs = useRef(new Map<ExportTheme, HTMLButtonElement>());
-
-  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, from: ExportTheme) {
-    const next = nextExportTheme(from, event.key);
-    if (!next) return;
-    event.preventDefault();
-    onChange(next);
-    refs.current.get(next)?.focus();
-  }
-
   return (
-    <div
-      role="radiogroup"
-      aria-label="Export card theme"
-      className="inline-flex h-8 items-center gap-0.5 rounded-control border border-line bg-s0 p-0.5"
-    >
-      {EXPORT_THEMES.map((option) => {
-        const selected = option === theme;
-        const look = selected
-          ? "border-accent bg-s2 text-text"
-          : "border-transparent text-text-2 hover:border-accent-hover";
-        return (
-          <button
-            key={option}
-            ref={(node) => {
-              if (node) refs.current.set(option, node);
-              else refs.current.delete(option);
-            }}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            tabIndex={selected ? 0 : -1}
-            title={EXPORT_THEME_HINTS[option]}
-            onClick={() => onChange(option)}
-            onKeyDown={(event) => onKeyDown(event, option)}
-            className={`type-label h-7 rounded-control border px-2.5 ${look}`}
-          >
-            {EXPORT_THEME_LABELS[option]}
-          </button>
-        );
-      })}
-    </div>
+    <SegmentedRadio
+      options={OPTIONS}
+      value={theme}
+      onChange={onChange}
+      ariaLabel="Export card theme"
+      groupClassName="inline-flex h-8 items-center gap-0.5 rounded-control border border-line bg-s0 p-0.5"
+      buttonSize="sm"
+    />
   );
 }

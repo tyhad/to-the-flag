@@ -5,6 +5,7 @@ import {
   formatDeltaSec,
   formatGridDelta,
   formatLapSec,
+  formatWeekendError,
   type QualifyingResponse,
 } from "../../viewModel/weekend";
 import { BarH } from "../charts/BarH";
@@ -41,13 +42,22 @@ export function QualifyingPanel({ state }: QualifyingPanelProps) {
   }, [data, sector]);
 
   if (state.status === "loading") {
-    return <p className="p-4 text-sm text-text-3">Loading qualifying analysis…</p>;
+    return <p role="status" className="p-4 text-sm text-text-3">Loading qualifying analysis…</p>;
   }
   if (state.status === "error") {
     return (
-      <p className="rounded-control bg-s2 p-4 text-sm text-red">
-        Failed to load qualifying analysis: {state.error}
-      </p>
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-s2 p-4 text-sm text-red">
+        <span>Failed to load qualifying analysis: {formatWeekendError(state.error)}</span>
+        {state.retry ? (
+          <button
+            type="button"
+            onClick={state.retry}
+            className="type-label h-8 rounded-control border border-line px-3 text-text-2 hover:border-accent-hover hover:text-text"
+          >
+            Try again
+          </button>
+        ) : null}
+      </div>
     );
   }
   if (!data) {
@@ -89,7 +99,7 @@ export function QualifyingPanel({ state }: QualifyingPanelProps) {
           </p>
           <p className="mt-0.5 text-xs text-text-3">
             {data.hasOfficialGrid
-              ? "From OpenF1 starting_grid"
+              ? "From OpenF1 official grid"
               : "Grid penalties not published yet"}
           </p>
         </div>
@@ -103,6 +113,7 @@ export function QualifyingPanel({ state }: QualifyingPanelProps) {
               <button
                 key={s}
                 type="button"
+                aria-pressed={sector === s}
                 onClick={() => setSector(s)}
                 className={`type-label h-7 rounded-control border px-2.5 uppercase ${
                   sector === s

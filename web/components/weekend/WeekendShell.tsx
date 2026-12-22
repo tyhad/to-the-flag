@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { tabDirection, useViewReveal } from "../../motion";
 import { useWeekend } from "../../useWeekend";
-import type { WeekendTab } from "../../viewModel/weekend";
+import { formatWeekendError, type WeekendTab } from "../../viewModel/weekend";
 import { Tabs, panelId, tabId, type TabItem } from "../Tabs";
 import { PracticePanel } from "./PracticePanel";
 import { QualifyingPanel } from "./QualifyingPanel";
@@ -42,7 +42,7 @@ export function WeekendShell({ showRounds = true }: { showRounds?: boolean }) {
 
   if (index.status === "loading") {
     return (
-      <div className="flex h-full items-center justify-center rounded-panel bg-s1 p-8 text-sm text-text-3">
+      <div role="status" className="flex h-full items-center justify-center rounded-panel bg-s1 p-8 text-sm text-text-3">
         Loading weekend sessions…
       </div>
     );
@@ -50,9 +50,18 @@ export function WeekendShell({ showRounds = true }: { showRounds?: boolean }) {
 
   if (index.status === "error") {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 rounded-panel bg-s1 p-8 text-center">
+      <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 rounded-panel bg-s1 p-8 text-center">
         <h2 className="type-title text-text">Could not load session index</h2>
-        <p className="text-sm text-red">{index.error}</p>
+        <p className="text-sm text-red">{formatWeekendError(index.error)}</p>
+        {index.retry ? (
+          <button
+            type="button"
+            onClick={index.retry}
+            className="type-label h-8 rounded-control border border-line px-3 text-text-2 hover:border-accent-hover hover:text-text"
+          >
+            Try again
+          </button>
+        ) : null}
       </div>
     );
   }
@@ -98,7 +107,7 @@ export function WeekendShell({ showRounds = true }: { showRounds?: boolean }) {
         </div>
       </div>
 
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-panel bg-s1 p-4">
+      <main id="weekend-main" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-panel bg-s1 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
           <div>
             <h2 className="type-heading text-text">

@@ -16,7 +16,7 @@ page state ──▶ buildCardView()  ──▶ CardView ──▶ buildCard(vie
 | Assemble | `web/viewModel/cardView.ts` | Turns the live page state into a `CardView`. It reuses the table's rows (`buildTowerRows`), so the card shows the same numbers as the table. Pure. | `tests/cardView.test.ts` |
 | Layout | `web/viewModel/card.ts` | `buildCard(view, size)` returns drawing commands (`rect`, `text`, `line`) with positions, fonts and colors. No DOM, no canvas. | `tests/card.test.ts` |
 | Draw | `web/exportCard.ts` | Browser only. Resolves `var(--token)` from the page, draws the commands on a canvas, downloads the PNG. | by hand, in a browser |
-| Controls | `web/components/ScenarioStrip.tsx` | Size, rows and custom range, and the Export picture button. | by hand, in a browser |
+| Controls | `web/components/ScenarioStrip.tsx` | Size, rows and custom range, and the Export picture button (inside the collapsible `Share & export` drawer). | by hand, in a browser |
 
 ## Visual system (Tyhad Design System — Brand Book Section 5)
 

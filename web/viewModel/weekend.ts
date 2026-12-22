@@ -15,10 +15,7 @@ import {
   type RaceNeutralizationSpan,
   type RaceNeutralizationType,
 } from "../../engine/raceAnalysis";
-import type {
-  DriverH2hComparison,
-  SeasonH2hCatalog,
-} from "../../engine/seasonH2h";
+import type { SeasonH2hCatalog } from "../../engine/seasonH2h";
 import type {
   StandingsTrendResult,
   StandingsTrendSeries,
@@ -90,7 +87,6 @@ export type QualifyingResponse = QualifyingAnalysis & { weather: WeatherSummary 
 export type RaceResponse = RaceAnalysis & { weather: WeatherSummary };
 export type SeasonH2hResponse = SeasonH2hCatalog & {
   dataset: SeasonOverviewDataset;
-  selectedComparison?: DriverH2hComparison | null;
 };
 export type SeasonStandingsResponse = StandingsTrendResult;
 export type RaceDriverPreset = "top5" | "top10" | "podium" | "all";
@@ -750,6 +746,31 @@ export function formatTempDeltaC(
 export function formatWindMs(speedMs: number | null | undefined): string {
   if (speedMs === null || speedMs === undefined || !Number.isFinite(speedMs)) return "—";
   return `${speedMs.toFixed(1)} m/s`;
+}
+
+export function formatPitLossMethod(method: string): string {
+  switch (method) {
+    case "net_race_loss":
+      return "Net race pit loss";
+    case "lane_duration":
+      return "Pit-lane duration";
+    case "none":
+      return "No pit-loss sample";
+    default:
+      return method.replace(/_/g, " ");
+  }
+}
+
+export function formatPitLossLabel(label: string): string {
+  return label.replace("(same-season test)", "(same-season race)");
+}
+
+export function formatWeekendError(error: string | null): string {
+  if (!error) return "Could not load session data. Try again.";
+  if (error === "HTTP 500") return "Server error (HTTP 500). Try again.";
+  if (error === "HTTP 503") return "Session database unavailable (HTTP 503).";
+  if (error === "HTTP 404") return "Session data not found (HTTP 404).";
+  return error;
 }
 
 export function formatRainCondition(rain: WeatherRainSummary): {

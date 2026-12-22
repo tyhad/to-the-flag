@@ -5,7 +5,7 @@
 import { formatProbability, type OddsResult, type OddsRow } from "../engine/odds";
 import type { OddsParams } from "../engine/simulate";
 import type { SeasonState } from "../engine/types";
-import { feedPhase } from "./gridFeed";
+import { feedMeta } from "./gridFeed";
 
 export interface FeedOddsRow {
   rank: number;
@@ -131,11 +131,7 @@ export function buildOddsPayload(
   const wdc = toRows(odds.wdc, driverNames, base ? base.wdc : null);
   const wcc = toRows(odds.wcc, teamNames, base ? base.wcc : null);
   return {
-    updated_at: state.health.checkedAt,
-    as_of_round: state.asOfRound,
-    season_phase: feedPhase(state),
-    data_status: state.health.status,
-    season: state.season,
+    ...feedMeta(state),
     available: true,
     model: odds.final ? "final" : "estimate",
     label: odds.final ? "Final" : "Model estimate",
