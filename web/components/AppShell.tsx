@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { OddsResult } from "../../engine/odds";
 import type { SeasonState } from "../../engine";
 import { useViewReveal } from "../motion";
 import type { TowerTab } from "../viewModel/tower";
+import { canUndo } from "../viewModel/workspace";
 import { useHealth } from "../useHealth";
 import { useAccess } from "../useAccess";
 import { useGrid } from "../useGrid";
@@ -58,15 +59,8 @@ function Frame({
   const hasNotice = Boolean(notice || newDataNotice);
 
   return (
-    <>
-      <a
-        href="#standings"
-        className="type-label absolute left-3 top-3 z-10 -translate-y-20 rounded-control bg-accent-fill px-3 py-2 text-text focus:translate-y-0"
-      >
-        Skip to standings
-      </a>
-      <div className="flex h-full flex-col gap-3 p-3">
-        <Header
+    <div className="flex h-full flex-col gap-3 p-3">
+      <Header
           health={health}
           phase={phase}
           liveToggle={liveToggle}
@@ -116,8 +110,7 @@ function Frame({
           </div>
         </div>
         {strip}
-      </div>
-    </>
+    </div>
   );
 }
 
@@ -162,6 +155,27 @@ function Loaded({
   };
 
   const isEditing = Object.keys(workspace.scenario.locks).length > 0;
+  const undoAvailable = canUndo(workspace);
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!undoAvailable) return;
+      e.preventDefault();
+      dispatch({ type: "undo" });
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [undoAvailable, dispatch]);
   const freshness = useFreshness({
     baseline: {
       asOfRound: state.asOfRound,
@@ -214,6 +228,7 @@ function Loaded({
           oddsResult={oddsResult}
           titleInfoMode={titleInfo}
           standingsTab={standingsTab}
+          dispatch={dispatch}
         />
       }
       notice={dataNotice(state.health, state.asOfRound)}
@@ -231,11 +246,13 @@ export function AppShell() {
   const health = useHealth();
   const [season, reloadSeason] = useSeason();
   const [mode, setMode] = useState<AppMode>(initialAppMode);
+  const [everWeekend, setEverWeekend] = useState(mode === "weekend");
   const [showRounds, setShowRounds] = useState(true);
   const workspaceRef = useRef<HTMLDivElement>(null);
   useViewReveal(workspaceRef, mode, mode === "weekend" ? 1 : -1);
 
   const handleModeChange = (next: AppMode) => {
+    if (next === "weekend") setEverWeekend(true);
     setMode(next);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -247,46 +264,57 @@ export function AppShell() {
 
   const appMode: AppModeControl = { mode, onChange: handleModeChange };
 
-  if (mode === "weekend") {
-    return (
-      <div ref={workspaceRef} className="flex h-full flex-col gap-3 p-3">
-        <Header
-          health={health}
-          phase={season.status === "ready" ? seasonPhase(season.state) : "running"}
-          appMode={appMode}
-          leftToggle={{ open: showRounds, onToggle: () => setShowRounds((v) => !v), label: "Rounds" }}
-        />
-        <WeekendShell showRounds={showRounds} />
-      </div>
-    );
-  }
-
   return (
     <div ref={workspaceRef} className="h-full">
-      {season.status === "ready" ? (
-        <Loaded
-          health={health}
-          season={season}
-          state={season.state}
-          reloadSeason={reloadSeason}
-          appMode={appMode}
-        />
-      ) : (
-        <Frame
-          health={health}
-          appMode={appMode}
-          sessions={
-            <SessionsPlaceholder
-              title={season.status === "loading" ? "Loading sessions" : "Sessions not loaded"}
-              message={season.status === "error" ? loadMessage(season) : null}
-            />
-          }
-          standings={<StandingsPanel season={season} />}
-          analysis={<AnalysisPlaceholder />}
-          strip={<ScenarioStripPlaceholder />}
-          notice={null}
-        />
-      )}
+      <a
+        href={mode === "weekend" ? "#weekend-main" : "#standings"}
+        className="type-label absolute left-3 top-3 z-20 -translate-y-20 rounded-control bg-accent-fill px-3 py-2 text-text focus:translate-y-0"
+      >
+        {mode === "weekend" ? "Skip to weekend analysis" : "Skip to standings"}
+      </a>
+
+      <div hidden={mode !== "title"} inert={mode !== "title" || undefined} className="h-full">
+        {season.status === "ready" ? (
+          <Loaded
+            health={health}
+            season={season}
+            state={season.state}
+            reloadSeason={reloadSeason}
+            appMode={appMode}
+          />
+        ) : (
+          <Frame
+            health={health}
+            appMode={appMode}
+            sessions={
+              <SessionsPlaceholder
+                title={season.status === "loading" ? "Loading sessions" : "Sessions not loaded"}
+                message={season.status === "error" ? loadMessage(season) : null}
+              />
+            }
+            standings={<StandingsPanel season={season} />}
+            analysis={<AnalysisPlaceholder />}
+            strip={<ScenarioStripPlaceholder />}
+            notice={null}
+          />
+        )}
+      </div>
+
+      {everWeekend || mode === "weekend" ? (
+        <div
+          hidden={mode !== "weekend"}
+          inert={mode !== "weekend" || undefined}
+          className="flex h-full flex-col gap-3 p-3"
+        >
+          <Header
+            health={health}
+            phase={season.status === "ready" ? seasonPhase(season.state) : "running"}
+            appMode={appMode}
+            leftToggle={{ open: showRounds, onToggle: () => setShowRounds((v) => !v), label: "Rounds" }}
+          />
+          <WeekendShell showRounds={showRounds} />
+        </div>
+      ) : null}
     </div>
   );
 }

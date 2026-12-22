@@ -2,7 +2,7 @@ import { useMemo, type Dispatch } from "react";
 import { activeDrivers, type SeasonState } from "../../engine";
 import { lockDisabledReason, seasonPhase, sessionsMessage } from "../viewModel/seasonPhase";
 import { buildSessionCards } from "../viewModel/sessions";
-import { presetTargets, type Workspace, type WorkspaceMessage } from "../viewModel/workspace";
+import { canUndo, presetTargets, type Workspace, type WorkspaceMessage } from "../viewModel/workspace";
 import { ContenderBar } from "./ContenderBar";
 import { EmptyState } from "./EmptyState";
 import { SessionCard } from "./SessionCard";
@@ -19,6 +19,7 @@ export function SessionsRail({ state, workspace, dispatch }: SessionsRailProps) 
   const cards = useMemo(() => buildSessionCards(state, workspace.scenario), [state, workspace.scenario]);
   const targets = presetTargets(state, workspace);
   const hasLocks = Object.keys(workspace.scenario.locks).length > 0;
+  const undoAvailable = canUndo(workspace);
   const phase = seasonPhase(state);
   const phaseMessage = sessionsMessage(phase);
   const disabledReason = lockDisabledReason(phase);
@@ -29,17 +30,30 @@ export function SessionsRail({ state, workspace, dispatch }: SessionsRailProps) 
         <h2 id="sessions-title" className="type-title text-text">
           Sessions
         </h2>
-        <button
-          type="button"
-          aria-disabled={!hasLocks}
-          title={disabledReason ?? undefined}
-          onClick={() => {
-            if (hasLocks) dispatch({ type: "reset" });
-          }}
-          className="type-label h-8 rounded-control border border-line px-3 text-text-2 hover:border-accent-hover aria-disabled:cursor-not-allowed aria-disabled:text-text-3 aria-disabled:hover:border-line"
-        >
-          Reset scenario
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-disabled={!undoAvailable}
+            title="Undo last scenario change (Ctrl+Z)"
+            onClick={() => {
+              if (undoAvailable) dispatch({ type: "undo" });
+            }}
+            className="type-label h-8 rounded-control border border-line px-2.5 text-text-2 hover:border-accent-hover aria-disabled:cursor-not-allowed aria-disabled:text-text-3 aria-disabled:hover:border-line"
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            aria-disabled={!hasLocks}
+            title={disabledReason ?? undefined}
+            onClick={() => {
+              if (hasLocks) dispatch({ type: "reset" });
+            }}
+            className="type-label h-8 rounded-control border border-line px-3 text-text-2 hover:border-accent-hover aria-disabled:cursor-not-allowed aria-disabled:text-text-3 aria-disabled:hover:border-line"
+          >
+            Reset scenario
+          </button>
+        </div>
       </div>
 
       {phaseMessage ? (

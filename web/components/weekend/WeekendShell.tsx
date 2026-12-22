@@ -98,7 +98,7 @@ export function WeekendShell({ showRounds = true }: { showRounds?: boolean }) {
         </div>
       </div>
 
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-panel bg-s1 p-4">
+      <main id="weekend-main" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-panel bg-s1 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
           <div>
             <h2 className="type-heading text-text">

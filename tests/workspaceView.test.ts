@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { SeasonState } from "../engine";
 import { buildTowerRows } from "../web/viewModel/tower";
 import {
+  canUndo,
   initialWorkspace,
   presetTargets,
   workspaceReducer,
@@ -229,5 +230,71 @@ describe.skipIf(!existsSync(REAL))("workspace on the real Round 16 snapshot", ()
     expect(ws.scenario).toEqual({ locks: {} });
     expect(ws.mode).toBe("all");
     expect(ws.focus).toBe("HAM");
+    expect(ws.notice).toEqual({ scope: "strip", message: "Scenario cleared.", tone: "info" });
+    expect(canUndo(ws)).toBe(true);
+  });
+
+  describe("undo stack", () => {
+    test("undo restores lock and assign steps in reverse order", () => {
+      const start = initialWorkspace(state);
+      expect(canUndo(start)).toBe(false);
+      expect(send(start, { type: "undo" })).toBe(start);
+
+      const locked = send(start, { type: "lock", key: "17:race" });
+      const assigned = send(locked, { type: "assign", key: "17:race", driver: "ANT", position: 1 });
+      expect(canUndo(assigned)).toBe(true);
+
+      const undone1 = send(assigned, { type: "undo" });
+      expect(undone1.scenario).toEqual(locked.scenario);
+      expect(undone1.notice).toBeNull();
+
+      const undone2 = send(undone1, { type: "undo" });
+      expect(undone2.scenario).toEqual({ locks: {} });
+      expect(canUndo(undone2)).toBe(false);
+    });
+
+    test("reset is undoable and restores every locked session", () => {
+      const before = send(
+        initialWorkspace(state),
+        { type: "lock", key: "17:race" },
+        { type: "assign", key: "17:race", driver: "ANT", position: 1 },
+        { type: "lock", key: "18:race" },
+      );
+      const cleared = send(before, { type: "reset" });
+      expect(cleared.scenario).toEqual({ locks: {} });
+      expect(cleared.notice).toEqual({ scope: "strip", message: "Scenario cleared.", tone: "info" });
+
+      const restored = send(cleared, { type: "undo" });
+      expect(restored.scenario).toEqual(before.scenario);
+      expect(restored.notice).toBeNull();
+    });
+
+    test("reset on empty scenario is a no-op", () => {
+      const start = initialWorkspace(state);
+      expect(send(start, { type: "reset" })).toBe(start);
+    });
+
+    test("loadScenario is undoable", () => {
+      const before = send(
+        initialWorkspace(state),
+        { type: "lock", key: "17:race" },
+        { type: "assign", key: "17:race", driver: "RUS", position: 1 },
+      );
+      const next = { locks: { "18:race": { fixed: { HAM: 1 } } } };
+      const loaded = send(before, { type: "loadScenario", scenario: next });
+      expect(loaded.scenario).toEqual(next);
+
+      const undone = send(loaded, { type: "undo" });
+      expect(undone.scenario).toEqual(before.scenario);
+    });
+
+    test("undo stack is capped at 20 entries", () => {
+      let ws = initialWorkspace(state);
+      ws = send(ws, { type: "lock", key: "17:race" });
+      for (let i = 0; i < 25; i++) {
+        ws = send(ws, { type: "assign", key: "17:race", driver: "ANT", position: (i % 10) + 1 });
+      }
+      expect(ws.past?.length).toBe(20);
+    });
   });
 });

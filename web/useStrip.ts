@@ -11,6 +11,7 @@ import type { Workspace, WorkspaceMessage } from "./viewModel/workspace";
 export interface Banner {
   tone: "info" | "warn" | "error";
   text: string;
+  action?: { label: string; onClick: () => void };
 }
 
 export interface CompareState {
@@ -92,10 +93,32 @@ export function useStrip(
   const selectChip = useCallback(
     (id: string | null) => {
       setManualLink(null);
+      const prevSelectedId = selectedId;
+      const hadUnsaved =
+        selectedId === null
+          ? Object.keys(workspace.scenario.locks).length > 0
+          : Boolean(selected?.valid && isDirty(workspace.scenario, workspace.contenders, selected));
+
       if (id === null) {
+        if (prevSelectedId === null && !hadUnsaved) return;
         dispatch({ type: "loadScenario", scenario: { locks: {} }, scope: "strip" });
         setSelectedId(null);
-        setBanner(null);
+        if (hadUnsaved) {
+          setBanner({
+            tone: "info",
+            text: "Switched to Base. Your previous locks can still be restored.",
+            action: {
+              label: "Undo switch",
+              onClick: () => {
+                dispatch({ type: "undo" });
+                setSelectedId(prevSelectedId);
+                setBanner(null);
+              },
+            },
+          });
+        } else {
+          setBanner(null);
+        }
         return;
       }
       const saved = store.scenarios.find((s) => s.id === id);
@@ -121,9 +144,24 @@ export function useStrip(
         ...(saved.contenders ? { contenders: saved.contenders } : {}),
         scope: "strip",
       });
-      setBanner(null);
+      if (hadUnsaved && prevSelectedId !== id) {
+        setBanner({
+          tone: "info",
+          text: `Switched to "${saved.name}". Your previous locks can still be restored.`,
+          action: {
+            label: "Undo switch",
+            onClick: () => {
+              dispatch({ type: "undo" });
+              setSelectedId(prevSelectedId);
+              setBanner(null);
+            },
+          },
+        });
+      } else {
+        setBanner(null);
+      }
     },
-    [dispatch, state, store.scenarios, say],
+    [dispatch, state, store.scenarios, say, selectedId, selected, workspace.scenario, workspace.contenders],
   );
 
   const saveNew = useCallback(

@@ -17,16 +17,25 @@ export function TokenDialog({ open, onClose, onSubmit }: TokenDialogProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (open) {
-      setToken("");
-      setError(null);
-      setBusy(false);
-      requestAnimationFrame(() => {
-        inputRef.current?.focus();
-      });
-    }
+    if (!open) return;
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setToken("");
+    setError(null);
+    setBusy(false);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+    return () => {
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener && opener.isConnected) {
+        requestAnimationFrame(() => opener.focus());
+      }
+    };
   }, [open]);
 
   useEffect(() => {
@@ -35,6 +44,27 @@ export function TokenDialog({ open, onClose, onSubmit }: TokenDialogProps) {
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
+        return;
+      }
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), input:not(:disabled), [href], select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        const active = document.activeElement;
+        if (e.shiftKey) {
+          if (active === first || !dialogRef.current.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !dialogRef.current.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     }
     window.addEventListener("keydown", handleKeyDown);
@@ -63,9 +93,10 @@ export function TokenDialog({ open, onClose, onSubmit }: TokenDialogProps) {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-s0/80 p-4"
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="token-dialog-title"

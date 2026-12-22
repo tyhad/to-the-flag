@@ -13,7 +13,8 @@ import {
   type ImportReport,
 } from "../viewModel/scenarioFile";
 import { MAX_NAME_LENGTH, buildChips, isDirty } from "../viewModel/scenarios";
-import type { Workspace } from "../viewModel/workspace";
+import { canUndo, type Workspace, type WorkspaceMessage } from "../viewModel/workspace";
+import type { Dispatch } from "react";
 import { buildCardView } from "../viewModel/cardView";
 import { seasonPhase } from "../viewModel/seasonPhase";
 import type { CardRowsChoice } from "../viewModel/card";
@@ -47,6 +48,8 @@ interface ScenarioStripProps {
   titleInfoMode?: TitleInfoMode;
   /** Active standings tab (WDC or WCC). The PNG export follows it. Defaults to wdc. */
   standingsTab?: TowerTab;
+  /** Optional dispatcher so an inline Undo button can restore cleared locks. */
+  dispatch?: Dispatch<WorkspaceMessage>;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -74,6 +77,7 @@ function ScenarioStripView({
   oddsResult = null,
   titleInfoMode,
   standingsTab = "wdc",
+  dispatch,
 }: Omit<ScenarioStripProps, "access"> & { access: AccessInfo }) {
   const canWrite = access.canWrite;
 
@@ -104,7 +108,7 @@ function ScenarioStripView({
   const selectedChip = chips.find((c) => c.selected && c.kind === "saved");
   // An invalid scenario cannot be loaded, so there is nothing for the sandbox to differ from.
   const dirty = selected?.valid ? isDirty(workspace.scenario, workspace.contenders, selected) : false;
-  const stripNotice = workspace.notice?.scope === "strip" ? workspace.notice.message : null;
+  const stripNotice = workspace.notice?.scope === "strip" ? workspace.notice : null;
 
   const readOnlyNotice =
     access.verdict === "needs-token"
@@ -585,6 +589,15 @@ function ScenarioStripView({
             {strip.banner.tone !== "info" ? <AlertIcon /> : null}
             {strip.banner.text}
           </p>
+          {strip.banner.action ? (
+            <button
+              type="button"
+              onClick={strip.banner.action.onClick}
+              className="type-label h-7 rounded-control border border-line px-2.5 text-text hover:border-accent-hover"
+            >
+              {strip.banner.action.label}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => {
@@ -628,9 +641,32 @@ function ScenarioStripView({
         </div>
       ) : null}
       {stripNotice ? (
-        <p role="alert" className="type-note text-red">
-          {stripNotice}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p
+            role={stripNotice.tone === "info" ? "status" : "alert"}
+            className={`type-note ${stripNotice.tone === "info" ? "text-text-2" : "text-red"}`}
+          >
+            {stripNotice.message}
+          </p>
+          {stripNotice.tone === "info" && dispatch && canUndo(workspace) ? (
+            <button
+              type="button"
+              onClick={() => dispatch({ type: "undo" })}
+              className="type-label h-7 rounded-control border border-line px-2.5 text-text hover:border-accent-hover"
+            >
+              Undo
+            </button>
+          ) : null}
+          {dispatch ? (
+            <button
+              type="button"
+              onClick={() => dispatch({ type: "dismissNotice" })}
+              className="type-note text-text-2 underline hover:text-text"
+            >
+              Dismiss
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {strip.manualLink ? (
         <div className="flex items-center gap-2">
