@@ -14,10 +14,12 @@ import {
   computeFuelAnchorLapSec,
   formatDeltaSec,
   formatLapSec,
+  formatPitLossMethod,
   formatRaceDuration,
   formatRaceGap,
   formatSlopeSec,
   formatStintRegressionSummary,
+  formatWeekendError,
   getRaceSessions,
   neutralizationColorVar,
   orderRaceCharts,
@@ -622,6 +624,7 @@ export function RacePanel({
             <button
               key={s.sessionKey}
               type="button"
+              aria-pressed={s.sessionKey === selectedSessionKey}
               onClick={() => onSelectSession(s.sessionKey)}
               className={`type-label h-8 rounded-control border px-3 ${
                 s.sessionKey === selectedSessionKey
@@ -683,11 +686,20 @@ export function RacePanel({
           </p>
         </div>
       ) : state.status === "loading" ? (
-        <p className="p-4 text-sm text-text-3">Loading post-race analysis…</p>
+        <p role="status" className="p-4 text-sm text-text-3">Loading post-race analysis…</p>
       ) : state.status === "error" ? (
-        <p className="rounded-control bg-s2 p-4 text-sm text-red">
-          Failed to load race analysis: {state.error}
-        </p>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-s2 p-4 text-sm text-red">
+          <span>Failed to load race analysis: {formatWeekendError(state.error)}</span>
+          {state.retry ? (
+            <button
+              type="button"
+              onClick={state.retry}
+              className="type-label h-8 rounded-control border border-line px-3 text-text-2 hover:border-accent-hover hover:text-text"
+            >
+              Try again
+            </button>
+          ) : null}
+        </div>
       ) : data ? (
         <>
           <WeatherStrip weather={data.weather} />
@@ -727,7 +739,7 @@ export function RacePanel({
               <p className="mt-0.5 text-[13px] tabular-nums text-text-3">
                 {data.strategySummary.fastestPitStop
                   ? `Fastest stop: ${data.strategySummary.fastestPitStop.driverAbbr} ${data.strategySummary.fastestPitStop.stopDurationSec.toFixed(2)}s (L${data.strategySummary.fastestPitStop.lapNumber})`
-                  : `${data.strategySummary.actualPitLoss.method}`}
+                  : formatPitLossMethod(data.strategySummary.actualPitLoss.method)}
               </p>
             </div>
 
@@ -965,7 +977,7 @@ export function RacePanel({
               <dl className="grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <dt className="text-[13px] text-text-3">Pit-loss method</dt>
-                  <dd className="font-medium text-text">{data.strategySummary.actualPitLoss.method}</dd>
+                  <dd className="font-medium text-text">{formatPitLossMethod(data.strategySummary.actualPitLoss.method)}</dd>
                 </div>
                 <div>
                   <dt className="text-[13px] text-text-3">Median pit lane</dt>
@@ -987,7 +999,7 @@ export function RacePanel({
                   <dt className="text-[13px] text-text-3">Samples (green only)</dt>
                   <dd className="tabular-nums font-medium text-text">
                     {data.strategySummary.actualPitLoss.netLossSampleCount} net / {data.strategySummary.actualPitLoss.laneSampleCount} lane (
-                    {data.strategySummary.actualPitLoss.usedGreenFlagOnly ? "yes" : "mixed"})
+                    {data.strategySummary.actualPitLoss.usedGreenFlagOnly ? "green-flag only" : "includes SC/VSC"})
                   </dd>
                 </div>
               </dl>

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import {
   sessionBadgeLabel,
   type WeekendRoundSummary,
@@ -20,6 +21,12 @@ export function SessionPicker({
   onSeasonChange,
   onRoundChange,
 }: SessionPickerProps) {
+  const activeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    activeBtnRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedRound, selectedSeason]);
+
   return (
     <aside className="flex h-full max-h-56 min-h-0 flex-col gap-3 rounded-panel bg-s1 p-4 lg:max-h-none">
       <div className="flex items-center justify-between gap-2">
@@ -40,13 +47,15 @@ export function SessionPicker({
         ) : null}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
+      <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-1">
         {rounds.map((r) => {
           const active = r.round === selectedRound;
           return (
             <button
               key={`${r.season}-${r.round}`}
+              ref={active ? activeBtnRef : null}
               type="button"
+              aria-current={active ? "true" : undefined}
               onClick={() => onRoundChange(r.round)}
               className={`flex flex-col gap-1 rounded-control border px-3 py-2 text-left transition-colors duration-150 ${
                 active

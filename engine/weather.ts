@@ -174,10 +174,11 @@ export function summarizeSessionWeather(
   let rainKnownCount = 0;
 
   for (const w of rows) {
-    if (isFiniteNum(w.airTemperature)) airTemps.push(w.airTemperature);
-    if (isFiniteNum(w.trackTemperature)) trackTemps.push(w.trackTemperature);
-    if (isFiniteNum(w.humidity)) humidities.push(w.humidity);
-    if (isFiniteNum(w.pressure)) pressures.push(w.pressure);
+    // OpenF1 emits 0.0 placeholders on weather sensor dropouts; ignore non-positive readings.
+    if (isFiniteNum(w.airTemperature) && w.airTemperature > 0) airTemps.push(w.airTemperature);
+    if (isFiniteNum(w.trackTemperature) && w.trackTemperature > 0) trackTemps.push(w.trackTemperature);
+    if (isFiniteNum(w.humidity) && w.humidity > 0) humidities.push(w.humidity);
+    if (isFiniteNum(w.pressure) && w.pressure > 0) pressures.push(w.pressure);
     if (isFiniteNum(w.windSpeed) && w.windSpeed >= 0) windSpeeds.push(w.windSpeed);
     if (isFiniteNum(w.windDirection)) windDirs.push(w.windDirection);
     if (w.rainfall !== null) {

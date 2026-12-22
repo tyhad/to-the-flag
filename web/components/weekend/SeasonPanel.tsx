@@ -7,6 +7,7 @@ import {
   assignTeammateDash,
   formatDeltaSec,
   formatQualiGap,
+  formatWeekendError,
   pickDefaultH2hPair,
   pickDefaultStandingsIds,
   type SeasonH2hResponse,
@@ -161,13 +162,22 @@ function H2hView({ state }: { state: AsyncState<SeasonH2hResponse> }) {
   }, [comparison]);
 
   if (state.status === "loading") {
-    return <p className="p-4 text-sm text-text-3">Loading season head-to-head…</p>;
+    return <p role="status" className="p-4 text-sm text-text-3">Loading season head-to-head…</p>;
   }
   if (state.status === "error") {
     return (
-      <p className="rounded-control bg-s2 p-4 text-sm text-red">
-        Failed to load season head-to-head: {state.error}
-      </p>
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-s2 p-4 text-sm text-red">
+        <span>Failed to load season head-to-head: {formatWeekendError(state.error)}</span>
+        {state.retry ? (
+          <button
+            type="button"
+            onClick={state.retry}
+            className="type-label h-8 rounded-control border border-line px-3 text-text-2 hover:border-accent-hover hover:text-text"
+          >
+            Try again
+          </button>
+        ) : null}
+      </div>
     );
   }
   if (!data || data.drivers.length < 2) {
@@ -185,24 +195,15 @@ function H2hView({ state }: { state: AsyncState<SeasonH2hResponse> }) {
     setTeamFilter(teamName);
   }
 
-  function handleDriverAChange(next: string) {
-    setDriverA(next);
+  function handleDriverChange(slot: "a" | "b", next: string) {
+    const other = slot === "a" ? driverB : driverA;
+    if (slot === "a") setDriverA(next);
+    else setDriverB(next);
     setTeamFilter(null);
-    if (next === driverB) return;
-    const dA = data?.drivers.find((d) => d.driverAbbr === next);
-    const dB = data?.drivers.find((d) => d.driverAbbr === driverB);
-    if (dA && dB && dA.teamName !== dB.teamName) {
-      setSameTeamOnly(false);
-    }
-  }
-
-  function handleDriverBChange(next: string) {
-    setDriverB(next);
-    setTeamFilter(null);
-    if (next === driverA) return;
-    const dA = data?.drivers.find((d) => d.driverAbbr === driverA);
-    const dB = data?.drivers.find((d) => d.driverAbbr === next);
-    if (dA && dB && dA.teamName !== dB.teamName) {
+    if (next === other) return;
+    const dNext = data?.drivers.find((d) => d.driverAbbr === next);
+    const dOther = data?.drivers.find((d) => d.driverAbbr === other);
+    if (dNext && dOther && dNext.teamName !== dOther.teamName) {
       setSameTeamOnly(false);
     }
   }
@@ -233,7 +234,7 @@ function H2hView({ state }: { state: AsyncState<SeasonH2hResponse> }) {
             <select
               aria-label="Driver A"
               value={driverA}
-              onChange={(e) => handleDriverAChange(e.target.value)}
+              onChange={(e) => handleDriverChange("a", e.target.value)}
               className="h-8 rounded-control border border-line bg-s1 px-2 text-sm text-text"
             >
               {data.drivers.map((d) => (
@@ -258,7 +259,7 @@ function H2hView({ state }: { state: AsyncState<SeasonH2hResponse> }) {
             <select
               aria-label="Driver B"
               value={driverB}
-              onChange={(e) => handleDriverBChange(e.target.value)}
+              onChange={(e) => handleDriverChange("b", e.target.value)}
               className="h-8 rounded-control border border-line bg-s1 px-2 text-sm text-text"
             >
               {data.drivers.map((d) => (
@@ -475,7 +476,7 @@ function H2hView({ state }: { state: AsyncState<SeasonH2hResponse> }) {
       <section className="rounded-control bg-s2 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="type-title text-text">All teammate battles</h3>
-          <span className="text-[13px] text-text-3">Click any row to load that pair above</span>
+          <span className="text-[13px] text-text-3">Select any pair to load it above</span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm">
@@ -521,7 +522,17 @@ function H2hView({ state }: { state: AsyncState<SeasonH2hResponse> }) {
                       </span>
                     </td>
                     <td className="py-1.5 pr-3 font-medium text-text">
-                      {pair.driverA} vs {pair.driverB}
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSelectTeammatePair(pair.driverA, pair.driverB, pair.teamName);
+                        }}
+                        className="type-label text-left text-text hover:text-accent-text"
+                      >
+                        {pair.driverA} vs {pair.driverB}
+                      </button>
                     </td>
                     <td className="py-1.5 pr-2 text-right tabular-nums text-text-3">
                       {pair.sharedTeamRounds}
@@ -613,21 +624,28 @@ function StandingsTrendView({ state }: { state: AsyncState<SeasonStandingsRespon
             ? p.roundPoints > 0
               ? `+${p.roundPoints}`
               : undefined
-            : metric === "position"
-              ? `${p.points} pts`
-              : `${p.points} pts`,
+            : `${p.points} pts`,
       })),
     }));
   }, [activeSeries, dashedSet, metric]);
 
   if (state.status === "loading") {
-    return <p className="p-4 text-sm text-text-3">Loading standings trend…</p>;
+    return <p role="status" className="p-4 text-sm text-text-3">Loading standings trend…</p>;
   }
   if (state.status === "error") {
     return (
-      <p className="rounded-control bg-s2 p-4 text-sm text-red">
-        Failed to load standings trend: {state.error}
-      </p>
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-s2 p-4 text-sm text-red">
+        <span>Failed to load standings trend: {formatWeekendError(state.error)}</span>
+        {state.retry ? (
+          <button
+            type="button"
+            onClick={state.retry}
+            className="type-label h-8 rounded-control border border-line px-3 text-text-2 hover:border-accent-hover hover:text-text"
+          >
+            Try again
+          </button>
+        ) : null}
+      </div>
     );
   }
   if (!data || data.rounds.length === 0) {

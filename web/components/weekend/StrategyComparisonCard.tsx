@@ -6,6 +6,7 @@ import {
   compoundColorVar,
   compoundShort,
   formatDeltaSec,
+  formatPitLossMethod,
   formatSlopeSec,
   type RaceResponse,
   type StrategyResponse,
@@ -106,8 +107,8 @@ export function StrategyComparisonCard({
                   </p>
                   <p className="mt-0.5 text-[13px] tabular-nums text-text-3">
                     {comparison.pitLoss.deltaSec !== null
-                      ? `Δ ${formatDeltaSec(comparison.pitLoss.deltaSec, 2)} · ${comparison.pitLoss.actualMethod}`
-                      : comparison.pitLoss.actualMethod}
+                      ? `Δ ${formatDeltaSec(comparison.pitLoss.deltaSec, 2)} · ${formatPitLossMethod(comparison.pitLoss.actualMethod)}`
+                      : formatPitLossMethod(comparison.pitLoss.actualMethod)}
                   </p>
                 </div>
 

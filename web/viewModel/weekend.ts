@@ -752,6 +752,31 @@ export function formatWindMs(speedMs: number | null | undefined): string {
   return `${speedMs.toFixed(1)} m/s`;
 }
 
+export function formatPitLossMethod(method: string): string {
+  switch (method) {
+    case "net_race_loss":
+      return "Net race pit loss";
+    case "lane_duration":
+      return "Pit-lane duration";
+    case "none":
+      return "No pit-loss sample";
+    default:
+      return method.replace(/_/g, " ");
+  }
+}
+
+export function formatPitLossLabel(label: string): string {
+  return label.replace("(same-season test)", "(same-season race)");
+}
+
+export function formatWeekendError(error: string | null): string {
+  if (!error) return "Could not load session data. Try again.";
+  if (error === "HTTP 500") return "Server error (HTTP 500). Try again.";
+  if (error === "HTTP 503") return "Session database unavailable (HTTP 503).";
+  if (error === "HTTP 404") return "Session data not found (HTTP 404).";
+  return error;
+}
+
 export function formatRainCondition(rain: WeatherRainSummary): {
   label: string;
   symbol: string;

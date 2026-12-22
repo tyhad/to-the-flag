@@ -4,7 +4,10 @@ import {
   compoundShort,
   formatDeltaSec,
   formatLapSec,
+  formatPitLossLabel,
+  formatPitLossMethod,
   formatSlopeSec,
+  formatWeekendError,
   type RaceResponse,
   type StrategyResponse,
 } from "../../viewModel/weekend";
@@ -19,13 +22,22 @@ interface StrategyPanelProps {
 
 export function StrategyPanel({ state, gpRaceState, onOpenRaceTab }: StrategyPanelProps) {
   if (state.status === "loading") {
-    return <p className="p-4 text-sm text-text-3">Computing pre-race strategy estimate…</p>;
+    return <p role="status" className="p-4 text-sm text-text-3">Computing pre-race strategy estimate…</p>;
   }
   if (state.status === "error") {
     return (
-      <p className="rounded-control bg-s2 p-4 text-sm text-red">
-        Failed to load strategy estimate: {state.error}
-      </p>
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-s2 p-4 text-sm text-red">
+        <span>Failed to load strategy estimate: {formatWeekendError(state.error)}</span>
+        {state.retry ? (
+          <button
+            type="button"
+            onClick={state.retry}
+            className="type-label h-8 rounded-control border border-line px-3 text-text-2 hover:border-accent-hover hover:text-text"
+          >
+            Try again
+          </button>
+        ) : null}
+      </div>
     );
   }
   const data = state.data;
@@ -64,11 +76,11 @@ export function StrategyPanel({ state, gpRaceState, onOpenRaceTab }: StrategyPan
               : "—"}
           </p>
           <p className="mt-0.5 text-xs text-accent-text">
-            {pitLoss ? pitLoss.label : "No circuit reference"}
+            {pitLoss ? formatPitLossLabel(pitLoss.label) : "No circuit reference"}
           </p>
           {pitLoss ? (
             <p className="mt-0.5 text-[11px] text-text-3">
-              {pitLoss.method} · Lane {pitLoss.medianLaneDurationSec?.toFixed(2) ?? "—"}s · Stop{" "}
+              {formatPitLossMethod(pitLoss.method)} · Lane {pitLoss.medianLaneDurationSec?.toFixed(2) ?? "—"}s · Stop{" "}
               {pitLoss.medianStopDurationSec?.toFixed(2) ?? "—"}s · {pitLoss.raceLaps}L
             </p>
           ) : null}
