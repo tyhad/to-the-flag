@@ -12,12 +12,25 @@ import type {
   RaceNeutralizationSpan,
   RaceNeutralizationType,
 } from "../../engine/raceAnalysis";
+import type {
+  DriverH2hComparison,
+  SeasonH2hCatalog,
+} from "../../engine/seasonH2h";
+import type {
+  StandingsTrendResult,
+  StandingsTrendSeries,
+} from "../../engine/standingsTrend";
 import type { StrategyResult } from "../../engine/strategy";
-import type { SessionMeta } from "../../engine/weekendTypes";
+import type { WeatherRainSummary, WeatherSummary } from "../../engine/weather";
+import type { SeasonOverviewDataset, SessionMeta } from "../../engine/weekendTypes";
 import type { ChartBandInput } from "./chart";
 
 export type AppMode = "title" | "weekend";
-export type WeekendTab = "practice" | "qualifying" | "strategy" | "race";
+export type WeekendTab = "practice" | "qualifying" | "strategy" | "race" | "season";
+export type SeasonSubTab = "h2h" | "standings";
+export type StandingsEntity = "drivers" | "constructors";
+export type StandingsMetric = "points" | "position" | "gap";
+export type StandingsPreset = "top5" | "top10" | "all";
 
 export interface WeekendRoundSummary {
   season: number;
@@ -54,6 +67,7 @@ export interface PracticeResponse {
   };
   longRuns: LongRunAnalysis;
   degradation: DegradationAnalysis;
+  weather: WeatherSummary;
 }
 
 export interface StrategyResponse {
@@ -69,8 +83,13 @@ export interface StrategyResponse {
   strategy: StrategyResult;
 }
 
-export type QualifyingResponse = QualifyingAnalysis;
-export type RaceResponse = RaceAnalysis;
+export type QualifyingResponse = QualifyingAnalysis & { weather: WeatherSummary };
+export type RaceResponse = RaceAnalysis & { weather: WeatherSummary };
+export type SeasonH2hResponse = SeasonH2hCatalog & {
+  dataset: SeasonOverviewDataset;
+  selectedComparison?: DriverH2hComparison | null;
+};
+export type SeasonStandingsResponse = StandingsTrendResult;
 export type RaceDriverPreset = "top5" | "top10" | "podium" | "all";
 
 export function compoundColorVar(compound: string | null | undefined): string {
@@ -291,4 +310,90 @@ export function sessionBadgeLabel(sessionType: string): string {
 export function resolveAppModeFromSearch(search: string): AppMode {
   const params = new URLSearchParams(search);
   return params.get("mode") === "weekend" ? "weekend" : "title";
+}
+
+export function formatTempC(val: number | null | undefined): string {
+  if (val === null || val === undefined || !Number.isFinite(val)) return "—";
+  return `${val.toFixed(1)}°C`;
+}
+
+export function formatTempDeltaC(
+  delta: number | null | undefined,
+): { text: string; tone: "green" | "red" | "muted" } {
+  if (delta === null || delta === undefined || !Number.isFinite(delta)) {
+    return { text: "—", tone: "muted" };
+  }
+  if (Math.abs(delta) < 0.05) {
+    return { text: "● 0.0°C", tone: "muted" };
+  }
+  if (delta > 0) {
+    return { text: `▲ +${delta.toFixed(1)}°C`, tone: "red" };
+  }
+  return { text: `▼ ${delta.toFixed(1)}°C`, tone: "green" };
+}
+
+export function formatWindMs(speedMs: number | null | undefined): string {
+  if (speedMs === null || speedMs === undefined || !Number.isFinite(speedMs)) return "—";
+  return `${speedMs.toFixed(1)} m/s`;
+}
+
+export function formatRainCondition(rain: WeatherRainSummary): {
+  label: string;
+  symbol: string;
+  detail: string;
+  tone: "wet" | "yellow" | "muted";
+} {
+  if (rain.condition === "wet") {
+    return {
+      label: "Wet",
+      symbol: "☂",
+      detail: `${Math.round(rain.rainShare * 100)}% samples wet`,
+      tone: "wet",
+    };
+  }
+  if (rain.condition === "mixed") {
+    return {
+      label: "Mixed",
+      symbol: "◔",
+      detail: `${Math.round(rain.rainShare * 100)}% samples wet`,
+      tone: "yellow",
+    };
+  }
+  return {
+    label: "Dry",
+    symbol: "●",
+    detail: "No rainfall recorded",
+    tone: "muted",
+  };
+}
+
+export function formatQualiGap(
+  sec: number | null | undefined,
+  pct: number | null | undefined,
+): string {
+  if (sec === null || sec === undefined || !Number.isFinite(sec)) return "—";
+  const sign = sec > 0.0005 ? "+" : sec < -0.0005 ? "-" : "";
+  const secStr = `${sign}${Math.abs(sec).toFixed(3)}s`;
+  if (pct === null || pct === undefined || !Number.isFinite(pct)) return secStr;
+  const pctSign = pct > 0.0005 ? "+" : pct < -0.0005 ? "-" : "";
+  return `${secStr} (${pctSign}${Math.abs(pct).toFixed(2)}%)`;
+}
+
+export function pickDefaultStandingsIds(
+  series: readonly StandingsTrendSeries[],
+  preset: StandingsPreset,
+): string[] {
+  if (preset === "all") return series.map((s) => s.id);
+  const limit = preset === "top5" ? 5 : 10;
+  return series.slice(0, limit).map((s) => s.id);
+}
+
+export function pickDefaultH2hPair(catalog: SeasonH2hCatalog | null | undefined): [string, string] | null {
+  if (!catalog) return null;
+  const primary = catalog.teammatePairs.find((p) => p.isPrimaryForTeam) ?? catalog.teammatePairs[0];
+  if (primary) return [primary.driverA, primary.driverB];
+  if (catalog.drivers.length >= 2) {
+    return [catalog.drivers[0]!.driverAbbr, catalog.drivers[1]!.driverAbbr];
+  }
+  return null;
 }

@@ -172,6 +172,40 @@ describe("web/viewModel/chart", () => {
     expect(snap10!.band).toBeNull();
     expect(snap10!.flipLeft).toBe(true);
     expect(snap10!.rows.map((r) => r.label)).toEqual(["ANT", "VER"]);
+
+    // sortAscending: false sorts highest y first (used by cumulative points charts).
+    const snap10Desc = findLineHoverSnapshot(geo, lap10Cx, 400, { sortAscending: false });
+    expect(snap10Desc!.rows.map((r) => r.label)).toEqual(["VER", "ANT"]);
+  });
+
+  test("buildLineSeriesGeometry includes referenceLines in auto Y-domain and plots coordinates", () => {
+    const geo = buildLineSeriesGeometry(
+      [
+        {
+          id: "gap",
+          label: "VER - LAW",
+          color: "var(--color-accent)",
+          points: [
+            { x: 1, y: -0.5 },
+            { x: 2, y: -0.3 },
+          ],
+        },
+      ],
+      {
+        width: 400,
+        height: 200,
+        referenceLines: [{ id: "zero", y: 0, label: "0.000s", color: "var(--color-text-2)" }],
+      },
+    );
+    expect(geo.referenceLines.length).toBe(1);
+    const ref = geo.referenceLines[0]!;
+    expect(ref.value).toBe(0);
+    expect(ref.label).toBe("0.000s");
+    expect(ref.y).toBeGreaterThanOrEqual(geo.plot.y);
+    expect(ref.y).toBeLessThanOrEqual(geo.plot.y + geo.plot.height);
+    // Zero sits above negative points (smaller SVG y) when not inverted.
+    expect(ref.y).toBeLessThan(geo.series[0]!.circles[0]!.cy);
+    expect(ref.y).toBeLessThan(geo.series[0]!.circles[1]!.cy);
   });
 
   test("buildHorizontalBarGeometry computes percentages cleanly", () => {

@@ -8,6 +8,7 @@ import {
   type QualifyingResponse,
 } from "../../viewModel/weekend";
 import { BarH } from "../charts/BarH";
+import { WeatherStrip } from "./WeatherStrip";
 
 interface QualifyingPanelProps {
   state: AsyncState<QualifyingResponse>;
@@ -59,6 +60,8 @@ export function QualifyingPanel({ state }: QualifyingPanelProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+      <WeatherStrip weather={data.weather} />
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-control bg-s2 p-3">
           <p className="type-label text-text-3">Pole lap</p>

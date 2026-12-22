@@ -14,6 +14,7 @@ import {
 import { BarH } from "../charts/BarH";
 import { LineChart } from "../charts/LineChart";
 import { ScatterChart } from "../charts/ScatterChart";
+import { WeatherStrip } from "./WeatherStrip";
 
 interface PracticePanelProps {
   round: WeekendRoundSummary | null;
@@ -123,6 +124,8 @@ export function PracticePanel({
         </p>
       ) : data ? (
         <>
+          <WeatherStrip weather={data.weather} />
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-control bg-s2 p-3">
               <p className="type-label text-text-3">Clean laps</p>

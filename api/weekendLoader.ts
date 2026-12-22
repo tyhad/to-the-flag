@@ -8,12 +8,13 @@ import {
   findRoundQualifyingSession,
   hasSessionsDb,
   loadRoundPracticeBundles,
+  loadSeasonOverviewData,
   loadSessionBundle,
   loadSessionMeta,
   loadSessionsIndex,
   type SessionsIndex,
 } from "../data/loadSessions";
-import type { SessionBundle, SessionMeta } from "../engine/weekendTypes";
+import type { SeasonOverviewDataset, SessionBundle, SessionMeta } from "../engine/weekendTypes";
 
 export class WeekendLoader {
   private readonly memo = new Map<string, unknown>();
@@ -76,5 +77,9 @@ export class WeekendLoader {
     raceSessionType: string,
   ): SessionMeta | null {
     return findRoundQualifyingSession(this.dbPath, season, round, raceSessionType);
+  }
+
+  getSeasonOverview(season: number): SeasonOverviewDataset | null {
+    return loadSeasonOverviewData(this.dbPath, season);
   }
 }

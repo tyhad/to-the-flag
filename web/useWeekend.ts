@@ -7,6 +7,8 @@ import {
   type PracticeResponse,
   type QualifyingResponse,
   type RaceResponse,
+  type SeasonH2hResponse,
+  type SeasonStandingsResponse,
   type StrategyResponse,
   type WeekendIndexResponse,
   type WeekendTab,
@@ -32,6 +34,8 @@ export function useWeekend() {
   const [qualifying, setQualifying] = useState<AsyncState<QualifyingResponse>>(IDLE);
   const [strategy, setStrategy] = useState<AsyncState<StrategyResponse>>(IDLE);
   const [race, setRace] = useState<AsyncState<RaceResponse>>(IDLE);
+  const [seasonH2h, setSeasonH2h] = useState<AsyncState<SeasonH2hResponse>>(IDLE);
+  const [seasonStandings, setSeasonStandings] = useState<AsyncState<SeasonStandingsResponse>>(IDLE);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -171,11 +175,47 @@ export function useWeekend() {
     return () => controller.abort();
   }, [tab, raceSessionKey]);
 
+  const activeSeason = season ?? index.data?.selectedSeason ?? null;
+
+  // Fetch Season H2H & Standings trend on demand.
+  useEffect(() => {
+    if (tab !== "season" || activeSeason === null) return;
+    const controller = new AbortController();
+    setSeasonH2h({ status: "loading", data: null, error: null });
+    setSeasonStandings({ status: "loading", data: null, error: null });
+
+    fetch(`/api/weekend/season/${activeSeason}/h2h`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as SeasonH2hResponse;
+      })
+      .then((data) => setSeasonH2h({ status: "ready", data, error: null }))
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setSeasonH2h({ status: "error", data: null, error: err instanceof Error ? err.message : String(err) });
+      });
+
+    fetch(`/api/weekend/season/${activeSeason}/standings`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as SeasonStandingsResponse;
+      })
+      .then((data) => setSeasonStandings({ status: "ready", data, error: null }))
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setSeasonStandings({ status: "error", data: null, error: err instanceof Error ? err.message : String(err) });
+      });
+
+    return () => controller.abort();
+  }, [tab, activeSeason]);
+
   const setSeason = useCallback((next: number) => {
     setSeasonState(next);
     setRoundNoState(null);
     setPracticeSessionKey(null);
     setRaceSessionKey(null);
+    setSeasonH2h(IDLE);
+    setSeasonStandings(IDLE);
   }, []);
 
   const setRound = useCallback((nextRound: number) => {
@@ -188,8 +228,11 @@ export function useWeekend() {
     qualifying,
     strategy,
     race,
+    seasonH2h,
+    seasonStandings,
     selection: {
       season,
+      activeSeason,
       selectedRound,
       tab,
       practiceSessionKey,

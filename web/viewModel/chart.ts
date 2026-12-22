@@ -10,6 +10,13 @@ export interface ChartPadding {
   left: number;
 }
 
+export interface ChartReferenceLineInput {
+  id: string;
+  y: number;
+  label?: string;
+  color?: string;
+}
+
 export interface ChartBounds {
   width: number;
   height: number;
@@ -19,6 +26,7 @@ export interface ChartBounds {
   yDomain?: [number, number];
   xTickCount?: number;
   yTickCount?: number;
+  referenceLines?: readonly ChartReferenceLineInput[];
 }
 
 export interface ChartBandInput {
@@ -112,6 +120,13 @@ export interface LineSeriesGeometry {
   plot: PlotRect;
   xTicks: AxisTick[];
   yTicks: AxisTick[];
+  referenceLines: {
+    id: string;
+    y: number;
+    value: number;
+    label?: string;
+    color: string;
+  }[];
   bands: {
     id: string;
     x: number;
@@ -158,6 +173,12 @@ export function buildLineSeriesGeometry(
   const plot = makePlot(opts);
   const allXs = series.flatMap((s) => s.points.map((p) => p.x));
   const allYs = series.flatMap((s) => s.points.map((p) => p.y));
+  const refInputs = opts.referenceLines ?? [];
+  if (!opts.yDomain) {
+    for (const r of refInputs) {
+      if (Number.isFinite(r.y)) allYs.push(r.y);
+    }
+  }
 
   const xMin = opts.xDomain ? opts.xDomain[0] : allXs.length > 0 ? Math.min(...allXs) : 0;
   const xMax = opts.xDomain ? opts.xDomain[1] : allXs.length > 0 ? Math.max(...allXs) : 1;
@@ -170,6 +191,18 @@ export function buildLineSeriesGeometry(
 
   const xTicks = niceTicks(xMin, xMax, opts.xTickCount ?? 5).map((value) => ({ value, pos: xScale(value) }));
   const yTicks = niceTicks(yMin, yMax, opts.yTickCount ?? 4).map((value) => ({ value, pos: yScale(value) }));
+
+  const yLo = Math.min(yMin, yMax);
+  const yHi = Math.max(yMin, yMax);
+  const referenceLines = refInputs
+    .filter((r) => Number.isFinite(r.y) && r.y >= yLo && r.y <= yHi)
+    .map((r) => ({
+      id: r.id,
+      y: yScale(r.y),
+      value: r.y,
+      label: r.label,
+      color: r.color ?? "var(--color-text-2)",
+    }));
 
   const mappedBands = bands
     .map((b) => {
@@ -192,6 +225,7 @@ export function buildLineSeriesGeometry(
     plot,
     xTicks,
     yTicks,
+    referenceLines,
     bands: mappedBands,
     series: series.map((s) => {
       const circles = s.points.map((p) => ({

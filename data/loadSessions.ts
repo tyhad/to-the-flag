@@ -5,6 +5,10 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import type {
+  CompetitiveSessionType,
+  SeasonCompetitiveSession,
+  SeasonOverviewDataset,
+  SeasonSessionResultInput,
   SessionBundle,
   SessionDriver,
   SessionGridRow,
@@ -497,6 +501,217 @@ export function findRoundQualifyingSession(
       )
       .get(season, round, qualiType);
     return row ? mapSessionMeta(row) : null;
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Lightweight season-level loader for H2H and Standings Trend.
+ * Reads ONLY competitive sessions (`Qualifying`, `Sprint Qualifying`, `Race`, `Sprint`)
+ * so FP1 rookie test drivers never enter H2H or standings tables.
+ */
+export function loadSeasonOverviewData(dbPath: string, season: number): SeasonOverviewDataset | null {
+  const db = openReadOnly(dbPath);
+  try {
+    assertSchemaVersion(db);
+    const sessionRows = db
+      .query<
+        {
+          session_key: number;
+          round: number;
+          race_name: string;
+          session_type: CompetitiveSessionType;
+          date_start: string;
+          is_final: number;
+          fetched_at: string;
+        },
+        [number]
+      >(
+        `SELECT session_key, round, race_name, session_type, date_start, is_final, fetched_at
+         FROM session_index
+         WHERE season = ? AND session_type IN ('Qualifying', 'Sprint Qualifying', 'Race', 'Sprint')
+         ORDER BY round, date_start`,
+      )
+      .all(season);
+
+    if (sessionRows.length === 0) return null;
+
+    const sessions: SeasonCompetitiveSession[] = sessionRows.map((s) => ({
+      sessionKey: s.session_key,
+      round: s.round,
+      raceName: s.race_name,
+      sessionType: s.session_type,
+      dateStart: s.date_start,
+      isFinal: s.is_final === 1,
+      fetchedAt: s.fetched_at,
+    }));
+
+    const sessionByKey = new Map<number, SeasonCompetitiveSession>(
+      sessions.map((s) => [s.sessionKey, s]),
+    );
+
+    // Driver metadata scoped strictly to competitive sessions.
+    const driverRows = db
+      .query<
+        {
+          session_key: number;
+          driver_number: number;
+          driver_abbr: string;
+          full_name: string | null;
+          team_name: string | null;
+        },
+        [number]
+      >(
+        `SELECT d.session_key, d.driver_number, d.driver_abbr, d.full_name, d.team_name
+         FROM drivers d
+         INNER JOIN session_index si ON si.session_key = d.session_key
+         WHERE si.season = ? AND si.session_type IN ('Qualifying', 'Sprint Qualifying', 'Race', 'Sprint')`,
+      )
+      .all(season);
+
+    const driverMap = new Map<
+      string,
+      { driverAbbr: string; fullName: string; teamName: string }
+    >();
+    const abbrBySessionDriver = new Map<string, string>();
+    for (const d of driverRows) {
+      const key = `${d.session_key}:${d.driver_number}`;
+      const info = {
+        driverAbbr: d.driver_abbr,
+        fullName: d.full_name ?? d.driver_abbr,
+        teamName: d.team_name ?? "",
+      };
+      driverMap.set(key, info);
+      abbrBySessionDriver.set(key, d.driver_abbr);
+    }
+
+    // Starting grid lives on Qualifying / Sprint Qualifying session keys.
+    const gridRows = db
+      .query<
+        {
+          session_key: number;
+          round: number;
+          session_type: CompetitiveSessionType;
+          driver_number: number;
+          position: number;
+        },
+        [number]
+      >(
+        `SELECT sg.session_key, si.round, si.session_type, sg.driver_number, sg.position
+         FROM starting_grid sg
+         INNER JOIN session_index si ON si.session_key = sg.session_key
+         WHERE si.season = ? AND si.session_type IN ('Qualifying', 'Sprint Qualifying')`,
+      )
+      .all(season);
+
+    const gridByRoundRaceDriver = new Map<string, number>();
+    for (const g of gridRows) {
+      if (!Number.isInteger(g.position) || g.position <= 0) continue;
+      const abbr = abbrBySessionDriver.get(`${g.session_key}:${g.driver_number}`);
+      if (!abbr) continue;
+      const targetKind = g.session_type === "Sprint Qualifying" ? "Sprint" : "Race";
+      gridByRoundRaceDriver.set(`${g.round}:${targetKind}:${abbr}`, g.position);
+    }
+
+    // Competitive session results.
+    const resultRows = db
+      .query<
+        {
+          session_key: number;
+          driver_number: number;
+          position: number | null;
+          points: number | null;
+          dnf: number;
+          dns: number;
+          dsq: number;
+          q1_sec: number | null;
+          q2_sec: number | null;
+          q3_sec: number | null;
+        },
+        [number]
+      >(
+        `SELECT sr.session_key, sr.driver_number, sr.position, sr.points,
+                sr.dnf, sr.dns, sr.dsq, sr.q1_sec, sr.q2_sec, sr.q3_sec
+         FROM session_results sr
+         INNER JOIN session_index si ON si.session_key = sr.session_key
+         WHERE si.season = ? AND si.session_type IN ('Qualifying', 'Sprint Qualifying', 'Race', 'Sprint')`,
+      )
+      .all(season);
+
+    // Fallback qualifying order for grid when starting_grid has no row for a round/driver.
+    const qualiPosFallback = new Map<string, number>();
+    const missingQualiTimeKeys: { sessionKey: number; driverNumber: number }[] = [];
+
+    for (const r of resultRows) {
+      const sess = sessionByKey.get(r.session_key);
+      if (!sess) continue;
+      if (sess.sessionType === "Qualifying" || sess.sessionType === "Sprint Qualifying") {
+        const abbr = abbrBySessionDriver.get(`${r.session_key}:${r.driver_number}`);
+        if (abbr && r.position !== null && r.position > 0) {
+          const targetKind = sess.sessionType === "Sprint Qualifying" ? "Sprint" : "Race";
+          qualiPosFallback.set(`${sess.round}:${targetKind}:${abbr}`, r.position);
+        }
+        if (r.q1_sec === null && r.q2_sec === null && r.q3_sec === null) {
+          missingQualiTimeKeys.push({ sessionKey: r.session_key, driverNumber: r.driver_number });
+        }
+      }
+    }
+
+    // Only touch `laps` for qualifying rows that lack official Q1/Q2/Q3 times.
+    const bestLapByKey = new Map<string, number>();
+    if (missingQualiTimeKeys.length > 0) {
+      const stmt = db.query<{ best_sec: number | null }, [number, number]>(
+        `SELECT MIN(lap_duration) AS best_sec
+         FROM laps
+         WHERE session_key = ? AND driver_number = ?
+           AND is_pit_out_lap = 0 AND lap_duration IS NOT NULL AND lap_duration > 0`,
+      );
+      for (const pair of missingQualiTimeKeys) {
+        const row = stmt.get(pair.sessionKey, pair.driverNumber);
+        if (row?.best_sec !== null && row?.best_sec !== undefined && Number.isFinite(row.best_sec)) {
+          bestLapByKey.set(`${pair.sessionKey}:${pair.driverNumber}`, row.best_sec);
+        }
+      }
+    }
+
+    const results: SeasonSessionResultInput[] = [];
+    for (const r of resultRows) {
+      const sess = sessionByKey.get(r.session_key);
+      if (!sess) continue;
+      const dKey = `${r.session_key}:${r.driver_number}`;
+      const dInfo = driverMap.get(dKey);
+      if (!dInfo) continue;
+
+      let gridPosition: number | null = null;
+      if (sess.sessionType === "Race" || sess.sessionType === "Sprint") {
+        const gKey = `${sess.round}:${sess.sessionType}:${dInfo.driverAbbr}`;
+        gridPosition = gridByRoundRaceDriver.get(gKey) ?? qualiPosFallback.get(gKey) ?? null;
+      }
+
+      results.push({
+        sessionKey: r.session_key,
+        round: sess.round,
+        raceName: sess.raceName,
+        sessionType: sess.sessionType,
+        driverNumber: r.driver_number,
+        driverAbbr: dInfo.driverAbbr,
+        fullName: dInfo.fullName,
+        teamName: dInfo.teamName,
+        position: r.position,
+        gridPosition,
+        points: r.points ?? 0,
+        dnf: r.dnf === 1,
+        dns: r.dns === 1,
+        dsq: r.dsq === 1,
+        q1Sec: r.q1_sec,
+        q2Sec: r.q2_sec,
+        q3Sec: r.q3_sec,
+        bestLapSec: bestLapByKey.get(dKey) ?? null,
+      });
+    }
+
+    return { season, sessions, results };
   } finally {
     db.close();
   }

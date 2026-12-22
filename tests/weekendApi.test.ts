@@ -196,4 +196,102 @@ describe("/api/weekend", () => {
       sessions.cleanup();
     }
   });
+
+  test("includes weather summary on practice/qualifying/race and serves memoized season h2h & standings", async () => {
+    const dbPath = buildFixtureDb();
+    const ttfDbPath = `${dbPath}.ttf`;
+    const sessions = buildSessionsDb({
+      sessions: [
+        { sessionKey: 401, season: 2026, round: 1, raceName: "Australian GP", circuitId: "melb", sessionType: "FP2", dateStart: "2026-03-06T05:00:00Z", dateEnd: "2026-03-06T06:00:00Z" },
+        { sessionKey: 402, season: 2026, round: 1, raceName: "Australian GP", circuitId: "melb", sessionType: "Qualifying", dateStart: "2026-03-07T05:00:00Z", dateEnd: "2026-03-07T06:00:00Z" },
+        { sessionKey: 403, season: 2026, round: 1, raceName: "Australian GP", circuitId: "melb", sessionType: "Race", dateStart: "2026-03-08T04:00:00Z", dateEnd: "2026-03-08T06:00:00Z" },
+      ],
+      drivers: [
+        // FP1 rookie should NOT leak into competitive season endpoints (even if added under FP2)
+        { sessionKey: 401, season: 2026, driverNumber: 99, driverAbbr: "ROK", fullName: "Rookie", teamName: "Mercedes" },
+        { sessionKey: 402, season: 2026, driverNumber: 12, driverAbbr: "ANT", fullName: "Kimi Antonelli", teamName: "Mercedes" },
+        { sessionKey: 402, season: 2026, driverNumber: 63, driverAbbr: "RUS", fullName: "George Russell", teamName: "Mercedes" },
+        { sessionKey: 403, season: 2026, driverNumber: 12, driverAbbr: "ANT", fullName: "Kimi Antonelli", teamName: "Mercedes" },
+        { sessionKey: 403, season: 2026, driverNumber: 63, driverAbbr: "RUS", fullName: "George Russell", teamName: "Mercedes" },
+      ],
+      weather: [
+        { sessionKey: 401, season: 2026, date: "2026-03-06T05:10:00Z", airTemperature: 21, trackTemperature: 36, humidity: 50, pressure: 1015, rainfall: false, windDirection: 180, windSpeed: 2.0 },
+        { sessionKey: 401, season: 2026, date: "2026-03-06T05:50:00Z", airTemperature: 23, trackTemperature: 34, humidity: 48, pressure: 1014, rainfall: false, windDirection: 190, windSpeed: 3.0 },
+        { sessionKey: 402, season: 2026, date: "2026-03-07T05:10:00Z", airTemperature: 19, trackTemperature: 30, humidity: 70, pressure: 1010, rainfall: true, windDirection: 220, windSpeed: 4.0 },
+        { sessionKey: 402, season: 2026, date: "2026-03-07T05:50:00Z", airTemperature: 18, trackTemperature: 28, humidity: 75, pressure: 1009, rainfall: true, windDirection: 230, windSpeed: 5.0 },
+        { sessionKey: 403, season: 2026, date: "2026-03-08T04:10:00Z", airTemperature: 22, trackTemperature: 40, humidity: 55, pressure: 1016, rainfall: false, windDirection: 90, windSpeed: 1.5 },
+        { sessionKey: 403, season: 2026, date: "2026-03-08T05:30:00Z", airTemperature: 24, trackTemperature: 42, humidity: 50, pressure: 1015, rainfall: false, windDirection: 100, windSpeed: 2.5 },
+      ],
+      results: [
+        { sessionKey: 402, season: 2026, driverNumber: 12, position: 1, q1Sec: 77.0, q2Sec: 76.5, q3Sec: 76.0 },
+        { sessionKey: 402, season: 2026, driverNumber: 63, position: 2, q1Sec: 77.2, q2Sec: 76.7, q3Sec: 76.3 },
+        { sessionKey: 403, season: 2026, driverNumber: 12, position: 1, numberOfLaps: 58, points: 25 },
+        { sessionKey: 403, season: 2026, driverNumber: 63, position: 2, numberOfLaps: 58, points: 18 },
+      ],
+      startingGrid: [
+        { sessionKey: 402, season: 2026, driverNumber: 12, position: 1 },
+        { sessionKey: 402, season: 2026, driverNumber: 63, position: 2 },
+      ],
+    });
+    try {
+      const app = createApp({ dbPath, sessionsDbPath: sessions.dbPath, ttfDbPath });
+
+      const fpBody = (await (await app.handle(new Request("http://test/api/weekend/401/practice"))).json()) as {
+        weather: { available: boolean; rain: { condition: string }; trackTemp: { delta: number } };
+      };
+      expect(fpBody.weather.available).toBe(true);
+      expect(fpBody.weather.rain.condition).toBe("dry");
+      expect(fpBody.weather.trackTemp.delta).toBe(-2);
+
+      const qBody = (await (await app.handle(new Request("http://test/api/weekend/402/qualifying"))).json()) as {
+        weather: { available: boolean; rain: { condition: string } };
+      };
+      expect(qBody.weather.available).toBe(true);
+      expect(qBody.weather.rain.condition).toBe("wet");
+
+      const rBody = (await (await app.handle(new Request("http://test/api/weekend/403/race"))).json()) as {
+        weather: { available: boolean; airTemp: { delta: number } };
+      };
+      expect(rBody.weather.available).toBe(true);
+      expect(rBody.weather.airTemp.delta).toBe(2);
+
+      // Season H2H route (with optional query params & rookie exclusion).
+      const h2hRes = await app.handle(
+        new Request("http://test/api/weekend/season/2026/h2h?driverA=ANT&driverB=RUS"),
+      );
+      expect(h2hRes.status).toBe(200);
+      const h2h = (await h2hRes.json()) as {
+        drivers: { driverAbbr: string }[];
+        teammatePairs: { teamName: string; driverA: string; driverB: string; qualiMedianGapSec: number }[];
+        selectedComparison: { qualifying: { winsA: number; medianGapSec: number }; race: { winsA: number } };
+      };
+      expect(h2h.drivers.map((d) => d.driverAbbr)).toEqual(["ANT", "RUS"]);
+      expect(h2h.teammatePairs[0]!.teamName).toBe("Mercedes");
+      expect(h2h.teammatePairs[0]!.qualiMedianGapSec).toBeCloseTo(-0.3, 4);
+      expect(h2h.selectedComparison.qualifying.winsA).toBe(1);
+      expect(h2h.selectedComparison.race.winsA).toBe(1);
+
+      // Season Standings trend route.
+      const stRes = await app.handle(new Request("http://test/api/weekend/season/2026/standings"));
+      expect(stRes.status).toBe(200);
+      const st = (await stRes.json()) as {
+        drivers: { id: string; currentPoints: number }[];
+        constructors: { id: string; currentPoints: number }[];
+      };
+      expect(st.drivers.map((d) => [d.id, d.currentPoints])).toEqual([
+        ["ANT", 25],
+        ["RUS", 18],
+      ]);
+      expect(st.constructors.map((c) => [c.id, c.currentPoints])).toEqual([["Mercedes", 43]]);
+
+      // Error handling: 400 invalid season, 404 unknown season, 503 missing DB.
+      expect((await app.handle(new Request("http://test/api/weekend/season/abc/h2h"))).status).toBe(400);
+      expect((await app.handle(new Request("http://test/api/weekend/season/2099/standings"))).status).toBe(404);
+      const missingApp = createApp({ dbPath, sessionsDbPath: `${dbPath}.missing.sqlite`, ttfDbPath });
+      expect((await missingApp.handle(new Request("http://test/api/weekend/season/2026/h2h"))).status).toBe(503);
+      expect((await missingApp.handle(new Request("http://test/api/weekend/season/2026/standings"))).status).toBe(503);
+    } finally {
+      sessions.cleanup();
+    }
+  });
 });

@@ -4,6 +4,7 @@ import { Tabs, type TabItem } from "../Tabs";
 import { PracticePanel } from "./PracticePanel";
 import { QualifyingPanel } from "./QualifyingPanel";
 import { RacePanel } from "./RacePanel";
+import { SeasonPanel } from "./SeasonPanel";
 import { SessionPicker } from "./SessionPicker";
 import { StrategyPanel } from "./StrategyPanel";
 
@@ -12,11 +13,13 @@ const WEEKEND_TABS: readonly TabItem<WeekendTab>[] = [
   { id: "qualifying", label: "Qualifying" },
   { id: "strategy", label: "Strategy" },
   { id: "race", label: "Race" },
+  { id: "season", label: "Season" },
 ];
 
 export function WeekendShell() {
   const weekend = useWeekend();
-  const { index, practice, qualifying, strategy, race, selection } = weekend;
+  const { index, practice, qualifying, strategy, race, seasonH2h, seasonStandings, selection } =
+    weekend;
 
   if (index.status === "loading") {
     return (
@@ -47,7 +50,7 @@ export function WeekendShell() {
     );
   }
 
-  const { selectedRound, tab, practiceSessionKey, raceSessionKey } = selection;
+  const { activeSeason, selectedRound, tab, practiceSessionKey, raceSessionKey } = selection;
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[320px_minmax(0,1fr)]">
@@ -64,12 +67,18 @@ export function WeekendShell() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
           <div>
             <h2 className="type-heading text-text">
-              {selectedRound
-                ? `R${selectedRound.round} · ${selectedRound.raceName}`
-                : "Weekend analysis"}
+              {tab === "season"
+                ? `Season ${activeSeason ?? ""} · Overview`
+                : selectedRound
+                  ? `R${selectedRound.round} · ${selectedRound.raceName}`
+                  : "Weekend analysis"}
             </h2>
-            {selectedRound?.circuitName ? (
-              <p className="text-xs text-text-3">
+            {tab === "season" ? (
+              <p className="text-[13px] text-text-3">
+                {index.data.rounds.length} round{index.data.rounds.length === 1 ? "" : "s"} in session database
+              </p>
+            ) : selectedRound?.circuitName ? (
+              <p className="text-[13px] text-text-3">
                 {selectedRound.circuitName}
                 {selectedRound.countryName ? ` · ${selectedRound.countryName}` : ""}
               </p>
@@ -97,13 +106,19 @@ export function WeekendShell() {
             <QualifyingPanel state={qualifying} />
           ) : tab === "strategy" ? (
             <StrategyPanel state={strategy} />
-          ) : (
+          ) : tab === "race" ? (
             <RacePanel
               round={selectedRound}
               selectedSessionKey={raceSessionKey}
               onSelectSession={weekend.setRaceSessionKey}
               onCompareStrategy={() => weekend.setTab("strategy")}
               state={race}
+            />
+          ) : (
+            <SeasonPanel
+              season={activeSeason}
+              h2hState={seasonH2h}
+              standingsState={seasonStandings}
             />
           )}
         </div>

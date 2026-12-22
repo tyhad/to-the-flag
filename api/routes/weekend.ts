@@ -8,7 +8,10 @@ import { analyzeLongRuns } from "../../engine/longRun";
 import { estimateCircuitPitLoss } from "../../engine/pitLoss";
 import { analyzeQualifyingSession } from "../../engine/qualifying";
 import { analyzeRaceSession, type RaceGridSource } from "../../engine/raceAnalysis";
+import { buildSeasonH2hCatalog, computeDriverH2h } from "../../engine/seasonH2h";
+import { computeStandingsTrend } from "../../engine/standingsTrend";
 import { estimatePreRaceStrategy, type CompoundModelInput } from "../../engine/strategy";
+import { summarizeSessionWeather } from "../../engine/weather";
 import type { DryCompound, SessionGridRow } from "../../engine/weekendTypes";
 import type { WeekendLoader } from "../weekendLoader";
 
@@ -16,6 +19,15 @@ function parsePositiveInt(raw: string | undefined): number | null {
   if (raw === undefined || raw.trim() === "") return null;
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+const COMPETITIVE_TYPES = new Set(["Qualifying", "Sprint Qualifying", "Race", "Sprint"]);
+
+function competitiveSeasonStamp(loader: WeekendLoader, season: number): string | null {
+  const index = loader.getIndex(season);
+  const comp = index.sessions.filter((s) => COMPETITIVE_TYPES.has(s.sessionType));
+  if (comp.length === 0) return null;
+  return comp.map((s) => `${s.sessionKey}@${s.fetchedAt}`).join(",");
 }
 
 export function createWeekendRoutes(loader: WeekendLoader) {
@@ -125,6 +137,10 @@ export function createWeekendRoutes(loader: WeekendLoader) {
           },
           longRuns: analyzeLongRuns(bundle, { fuel }),
           degradation: analyzeDegradation([bundle], { fuel }),
+          weather: summarizeSessionWeather(bundle.weather, {
+            sessionDateStart: bundle.session.dateStart,
+            sessionDateEnd: bundle.session.dateEnd,
+          }),
         };
       });
     })
@@ -146,7 +162,13 @@ export function createWeekendRoutes(loader: WeekendLoader) {
 
       return loader.getOrCompute(`qualifying:${sessionKey}:${meta.fetchedAt}`, () => {
         const bundle = loader.getSessionBundle(sessionKey)!;
-        return analyzeQualifyingSession(bundle);
+        return {
+          ...analyzeQualifyingSession(bundle),
+          weather: summarizeSessionWeather(bundle.weather, {
+            sessionDateStart: bundle.session.dateStart,
+            sessionDateEnd: bundle.session.dateEnd,
+          }),
+        };
       });
     })
     .get("/:sessionKey/race", ({ params, set }) => {
@@ -196,7 +218,13 @@ export function createWeekendRoutes(loader: WeekendLoader) {
           gridSource = "starting_grid";
         }
 
-        return analyzeRaceSession(bundle, { startingGrid, gridSource });
+        return {
+          ...analyzeRaceSession(bundle, { startingGrid, gridSource }),
+          weather: summarizeSessionWeather(bundle.weather, {
+            sessionDateStart: bundle.session.dateStart,
+            sessionDateEnd: bundle.session.dateEnd,
+          }),
+        };
       });
     })
     .get("/round/:round/strategy", ({ params, query, set }) => {
@@ -275,6 +303,62 @@ export function createWeekendRoutes(loader: WeekendLoader) {
           degradation,
           strategy,
         };
+      });
+    })
+    .get("/season/:season/h2h", ({ params, query, set }) => {
+      if (!loader.isAvailable()) {
+        set.status = 503;
+        return { error: "SESSIONS_UNAVAILABLE", message: "Sessions database not found." };
+      }
+      const season = parsePositiveInt(params.season);
+      if (season === null) {
+        set.status = 400;
+        return { error: "INVALID_SEASON", message: "season must be a positive integer." };
+      }
+      const stamp = competitiveSeasonStamp(loader, season);
+      if (stamp === null) {
+        set.status = 404;
+        return { error: "SEASON_NOT_FOUND", message: `No competitive sessions found for season ${season}.` };
+      }
+
+      const cached = loader.getOrCompute(`h2h:${season}:${stamp}`, () => {
+        const dataset = loader.getSeasonOverview(season)!;
+        return {
+          dataset,
+          catalog: buildSeasonH2hCatalog(dataset),
+        };
+      });
+
+      const driverA = typeof query.driverA === "string" ? query.driverA.trim() : "";
+      const driverB = typeof query.driverB === "string" ? query.driverB.trim() : "";
+      const selectedComparison =
+        driverA && driverB ? computeDriverH2h(cached.dataset, driverA, driverB) : undefined;
+
+      return {
+        ...cached.catalog,
+        dataset: cached.dataset,
+        ...(selectedComparison !== undefined ? { selectedComparison } : {}),
+      };
+    })
+    .get("/season/:season/standings", ({ params, set }) => {
+      if (!loader.isAvailable()) {
+        set.status = 503;
+        return { error: "SESSIONS_UNAVAILABLE", message: "Sessions database not found." };
+      }
+      const season = parsePositiveInt(params.season);
+      if (season === null) {
+        set.status = 400;
+        return { error: "INVALID_SEASON", message: "season must be a positive integer." };
+      }
+      const stamp = competitiveSeasonStamp(loader, season);
+      if (stamp === null) {
+        set.status = 404;
+        return { error: "SEASON_NOT_FOUND", message: `No competitive sessions found for season ${season}.` };
+      }
+
+      return loader.getOrCompute(`standings:${season}:${stamp}`, () => {
+        const dataset = loader.getSeasonOverview(season)!;
+        return computeStandingsTrend(dataset);
       });
     });
 }

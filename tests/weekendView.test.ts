@@ -8,15 +8,22 @@ import {
   formatDeltaSec,
   formatGridDelta,
   formatLapSec,
+  formatQualiGap,
   formatRaceDuration,
   formatRaceGap,
+  formatRainCondition,
   formatSlopeSec,
+  formatTempC,
+  formatTempDeltaC,
+  formatWindMs,
   getRaceSessions,
   neutralizationColorVar,
+  pickDefaultH2hPair,
   pickDefaultPracticeSession,
   pickDefaultRaceDrivers,
   pickDefaultRaceSession,
   pickDefaultRound,
+  pickDefaultStandingsIds,
   pickQualifyingSession,
   resolveAppModeFromSearch,
   type WeekendRoundSummary,
@@ -171,5 +178,54 @@ describe("web/viewModel/weekend", () => {
       "podium",
     );
     expect(picked).toEqual([1, 2, 3]);
+  });
+
+  test("weather and season viewModel formatters & pickers", () => {
+    expect(formatTempC(28.44)).toBe("28.4°C");
+    expect(formatTempC(null)).toBe("—");
+    expect(formatTempDeltaC(2.1)).toEqual({ text: "▲ +2.1°C", tone: "red" });
+    expect(formatTempDeltaC(-1.4)).toEqual({ text: "▼ -1.4°C", tone: "green" });
+    expect(formatTempDeltaC(0.01)).toEqual({ text: "● 0.0°C", tone: "muted" });
+    expect(formatWindMs(3.44)).toBe("3.4 m/s");
+    expect(formatRainCondition({ hasRain: false, rainSampleCount: 0, rainShare: 0, condition: "dry" }).label).toBe("Dry");
+    expect(formatRainCondition({ hasRain: true, rainSampleCount: 2, rainShare: 0.25, condition: "mixed" }).tone).toBe("yellow");
+    expect(formatRainCondition({ hasRain: true, rainSampleCount: 8, rainShare: 0.8, condition: "wet" }).tone).toBe("wet");
+    expect(formatQualiGap(-0.142, -0.16)).toBe("-0.142s (-0.16%)");
+    expect(formatQualiGap(null, null)).toBe("—");
+
+    expect(
+      pickDefaultStandingsIds(
+        ["A", "B", "C", "D", "E", "F"].map((id) => ({ id })) as never,
+        "top5",
+      ),
+    ).toEqual(["A", "B", "C", "D", "E"]);
+
+    expect(
+      pickDefaultH2hPair({
+        season: 2026,
+        totalRounds: 1,
+        drivers: [],
+        teammatePairs: [
+          {
+            teamName: "Mercedes",
+            driverA: "ANT",
+            driverB: "RUS",
+            fullNameA: "ANT",
+            fullNameB: "RUS",
+            sharedTeamRounds: 1,
+            isPrimaryForTeam: true,
+            qualiWinsA: 1,
+            qualiWinsB: 0,
+            qualiMedianGapSec: -0.2,
+            qualiMedianGapPct: -0.2,
+            raceWinsA: 1,
+            raceWinsB: 0,
+            raceBothDnf: 0,
+            pointsA: 25,
+            pointsB: 18,
+          },
+        ],
+      }),
+    ).toEqual(["ANT", "RUS"]);
   });
 });

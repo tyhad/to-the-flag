@@ -340,6 +340,18 @@ export interface SessionsDbSeed {
     laneDuration: number | null;
     stopDuration?: number | null;
   }[];
+  weather?: {
+    sessionKey: number;
+    season: number;
+    date: string;
+    airTemperature?: number | null;
+    trackTemperature?: number | null;
+    humidity?: number | null;
+    pressure?: number | null;
+    rainfall?: boolean | null;
+    windDirection?: number | null;
+    windSpeed?: number | null;
+  }[];
   raceControl?: {
     sessionKey: number;
     season: number;
@@ -478,6 +490,23 @@ export function buildSessionsDb(seed: SessionsDbSeed = {}): { dbPath: string; cl
       `INSERT INTO pits (session_key, season, driver_number, lap_number, date, lane_duration, stop_duration)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     ).run(p.sessionKey, p.season, p.driverNumber, p.lapNumber, p.date ?? null, p.laneDuration, p.stopDuration ?? null);
+  }
+  for (const w of seed.weather ?? []) {
+    db.query(
+      `INSERT INTO weather (session_key, season, date, air_temperature, track_temperature, humidity, pressure, rainfall, wind_direction, wind_speed)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      w.sessionKey,
+      w.season,
+      w.date,
+      w.airTemperature ?? null,
+      w.trackTemperature ?? null,
+      w.humidity ?? null,
+      w.pressure ?? null,
+      w.rainfall === null || w.rainfall === undefined ? null : w.rainfall ? 1 : 0,
+      w.windDirection ?? null,
+      w.windSpeed ?? null,
+    );
   }
   for (const rc of seed.raceControl ?? []) {
     db.query(
