@@ -23,6 +23,7 @@ interface LineChartProps {
   showDots?: boolean;
   interactive?: boolean;
   maxTooltipRows?: number;
+  sortTooltipDescending?: boolean;
 }
 
 export function LineChart({
@@ -42,6 +43,7 @@ export function LineChart({
   showDots = true,
   interactive = true,
   maxTooltipRows = 12,
+  sortTooltipDescending = false,
 }: LineChartProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [hoverSvgX, setHoverSvgX] = useState<number | null>(null);
@@ -67,8 +69,11 @@ export function LineChart({
   );
 
   const hover = useMemo(
-    () => (interactive && hoverSvgX !== null ? findLineHoverSnapshot(geo, hoverSvgX, width) : null),
-    [interactive, hoverSvgX, geo, width],
+    () =>
+      interactive && hoverSvgX !== null
+        ? findLineHoverSnapshot(geo, hoverSvgX, width, { sortAscending: !sortTooltipDescending })
+        : null,
+    [interactive, hoverSvgX, geo, width, sortTooltipDescending],
   );
 
   function handleMouseMove(e: MouseEvent<SVGSVGElement>) {

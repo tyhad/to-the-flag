@@ -20,6 +20,7 @@ import {
 import { BarH } from "../charts/BarH";
 import { LineChart } from "../charts/LineChart";
 import { StintBar } from "../charts/StintBar";
+import { WeatherStrip } from "./WeatherStrip";
 
 interface RacePanelProps {
   round: WeekendRoundSummary | null;
@@ -285,6 +286,8 @@ export function RacePanel({
         </p>
       ) : data ? (
         <>
+          <WeatherStrip weather={data.weather} />
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-control bg-s2 p-3">
               <p className="type-label text-text-3">Winner</p>

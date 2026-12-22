@@ -120,3 +120,49 @@ export interface SessionBundle {
   results: SessionResultRow[];
   startingGrid: SessionGridRow[];
 }
+
+export type CompetitiveSessionType = "Qualifying" | "Sprint Qualifying" | "Race" | "Sprint";
+
+export interface SeasonCompetitiveSession {
+  sessionKey: number;
+  round: number;
+  raceName: string;
+  sessionType: CompetitiveSessionType;
+  dateStart: string;
+  isFinal: boolean;
+  fetchedAt: string;
+}
+
+export interface SeasonDriverEntry {
+  driverAbbr: string;
+  driverNumber: number;
+  fullName: string;
+  teamName: string;
+}
+
+export interface SeasonSessionResultInput {
+  sessionKey: number;
+  round: number;
+  raceName: string;
+  sessionType: CompetitiveSessionType;
+  driverNumber: number;
+  driverAbbr: string;
+  fullName: string;
+  teamName: string;
+  position: number | null;
+  gridPosition: number | null;
+  points: number;
+  dnf: boolean;
+  dns: boolean;
+  dsq: boolean;
+  q1Sec: number | null;
+  q2Sec: number | null;
+  q3Sec: number | null;
+  bestLapSec: number | null;
+}
+
+export interface SeasonOverviewDataset {
+  season: number;
+  sessions: SeasonCompetitiveSession[];
+  results: SeasonSessionResultInput[];
+}

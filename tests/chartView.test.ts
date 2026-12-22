@@ -172,6 +172,10 @@ describe("web/viewModel/chart", () => {
     expect(snap10!.band).toBeNull();
     expect(snap10!.flipLeft).toBe(true);
     expect(snap10!.rows.map((r) => r.label)).toEqual(["ANT", "VER"]);
+
+    // sortAscending: false sorts highest y first (used by cumulative points charts).
+    const snap10Desc = findLineHoverSnapshot(geo, lap10Cx, 400, { sortAscending: false });
+    expect(snap10Desc!.rows.map((r) => r.label)).toEqual(["VER", "ANT"]);
   });
 
   test("buildHorizontalBarGeometry computes percentages cleanly", () => {
