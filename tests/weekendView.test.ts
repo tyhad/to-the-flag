@@ -1,13 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { FALLBACK_TEAM_COLOR, teamColor, teamColorByName } from "../web/theme/teams";
 import {
+  assignTeammateDash,
+  buildNeutralizationBands,
   compoundColorVar,
   compoundShort,
   formatDeltaSec,
   formatGridDelta,
   formatLapSec,
+  formatRaceDuration,
+  formatRaceGap,
   formatSlopeSec,
+  getRaceSessions,
+  neutralizationColorVar,
   pickDefaultPracticeSession,
+  pickDefaultRaceDrivers,
+  pickDefaultRaceSession,
   pickDefaultRound,
   pickQualifyingSession,
   resolveAppModeFromSearch,
@@ -91,5 +99,77 @@ describe("web/viewModel/weekend", () => {
     expect(resolveAppModeFromSearch("")).toBe("title");
     expect(resolveAppModeFromSearch("?mode=title")).toBe("title");
     expect(resolveAppModeFromSearch("?mode=weekend")).toBe("weekend");
+  });
+
+  test("race viewModel helpers handle sessions, durations, gaps, bands, and teammate dashes", () => {
+    const mkSess = (sessionKey: number, sessionType: string) => ({
+      sessionKey,
+      season: 2026,
+      round: 5,
+      raceName: "Test GP",
+      circuitId: "test",
+      circuitName: "Test",
+      circuitShortName: "Test",
+      location: "Test",
+      countryName: "Test",
+      meetingKey: 100,
+      sessionType,
+      sessionName: sessionType,
+      dateStart: "2026-05-01T00:00:00Z",
+      dateEnd: null,
+      isFinal: true,
+      fetchedAt: "2026-12-21T00:00:00Z",
+    });
+    const round: WeekendRoundSummary = {
+      season: 2026,
+      round: 5,
+      raceName: "Test GP",
+      circuitId: "test",
+      circuitName: "Test",
+      location: "Test",
+      countryName: "Test",
+      sessions: [mkSess(10, "Sprint"), mkSess(11, "Race")],
+    };
+    expect(getRaceSessions(round).map((s) => s.sessionType)).toEqual(["Race", "Sprint"]);
+    expect(pickDefaultRaceSession(round)?.sessionType).toBe("Race");
+
+    expect(formatRaceDuration(5423.456)).toBe("1:30:23.456");
+    expect(formatRaceDuration(95.12)).toBe("1:35.120");
+    expect(formatRaceDuration(null)).toBe("—");
+
+    expect(
+      formatRaceGap({ position: 1, status: "FIN", gapToLeader: null, durationSec: 5423.456, lapsCompleted: 58 }, 58),
+    ).toBe("1:30:23.456");
+    expect(
+      formatRaceGap({ position: 2, status: "FIN", gapToLeader: "4.123", durationSec: null, lapsCompleted: 58 }, 58),
+    ).toBe("+4.123s");
+    expect(
+      formatRaceGap({ position: 18, status: "FIN", gapToLeader: "+1 LAP", durationSec: null, lapsCompleted: 57 }, 58),
+    ).toBe("+1 LAP");
+    expect(
+      formatRaceGap({ position: null, status: "DNF", gapToLeader: null, durationSec: null, lapsCompleted: 20 }, 58),
+    ).toBe("DNF");
+
+    expect(neutralizationColorVar("RED")).toBe("var(--color-red)");
+    expect(neutralizationColorVar("SC")).toBe("var(--color-yellow)");
+    expect(neutralizationColorVar("VSC")).toBe("var(--color-orange)");
+
+    const bands = buildNeutralizationBands([{ type: "SC", startLap: 10, endLap: 12 }]);
+    expect(bands[0]!.label).toBe("SC");
+    expect(bands[0]!.xStart).toBeCloseTo(9.6);
+    expect(bands[0]!.xEnd).toBeCloseTo(12.4);
+
+    const dashed = assignTeammateDash([
+      { driverNumber: 1, teamName: "Red Bull" },
+      { driverNumber: 4, teamName: "McLaren" },
+      { driverNumber: 22, teamName: "red bull" },
+    ]);
+    expect([...dashed]).toEqual([22]);
+
+    const picked = pickDefaultRaceDrivers(
+      [1, 2, 3, 4, 5, 6].map((n) => ({ driverNumber: n })) as never,
+      "podium",
+    );
+    expect(picked).toEqual([1, 2, 3]);
   });
 });

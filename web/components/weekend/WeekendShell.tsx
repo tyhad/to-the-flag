@@ -3,6 +3,7 @@ import type { WeekendTab } from "../../viewModel/weekend";
 import { Tabs, type TabItem } from "../Tabs";
 import { PracticePanel } from "./PracticePanel";
 import { QualifyingPanel } from "./QualifyingPanel";
+import { RacePanel } from "./RacePanel";
 import { SessionPicker } from "./SessionPicker";
 import { StrategyPanel } from "./StrategyPanel";
 
@@ -10,11 +11,12 @@ const WEEKEND_TABS: readonly TabItem<WeekendTab>[] = [
   { id: "practice", label: "Practice" },
   { id: "qualifying", label: "Qualifying" },
   { id: "strategy", label: "Strategy" },
+  { id: "race", label: "Race" },
 ];
 
 export function WeekendShell() {
   const weekend = useWeekend();
-  const { index, practice, qualifying, strategy, selection } = weekend;
+  const { index, practice, qualifying, strategy, race, selection } = weekend;
 
   if (index.status === "loading") {
     return (
@@ -45,7 +47,7 @@ export function WeekendShell() {
     );
   }
 
-  const { selectedRound, tab, practiceSessionKey } = selection;
+  const { selectedRound, tab, practiceSessionKey, raceSessionKey } = selection;
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[320px_minmax(0,1fr)]">
@@ -93,8 +95,16 @@ export function WeekendShell() {
             />
           ) : tab === "qualifying" ? (
             <QualifyingPanel state={qualifying} />
-          ) : (
+          ) : tab === "strategy" ? (
             <StrategyPanel state={strategy} />
+          ) : (
+            <RacePanel
+              round={selectedRound}
+              selectedSessionKey={raceSessionKey}
+              onSelectSession={weekend.setRaceSessionKey}
+              onCompareStrategy={() => weekend.setTab("strategy")}
+              state={race}
+            />
           )}
         </div>
       </main>

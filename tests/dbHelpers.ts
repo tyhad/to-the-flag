@@ -357,10 +357,14 @@ export interface SessionsDbSeed {
     position?: number | null;
     numberOfLaps?: number | null;
     points?: number | null;
+    dnf?: boolean;
+    dns?: boolean;
+    dsq?: boolean;
     q1Sec?: number | null;
     q2Sec?: number | null;
     q3Sec?: number | null;
     durationSec?: number | null;
+    gapToLeader?: string | null;
   }[];
   startingGrid?: {
     sessionKey: number;
@@ -483,9 +487,24 @@ export function buildSessionsDb(seed: SessionsDbSeed = {}): { dbPath: string; cl
   }
   for (const r of seed.results ?? []) {
     db.query(
-      `INSERT INTO session_results (session_key, season, driver_number, position, number_of_laps, points, dnf, dns, dsq, duration_sec, q1_sec, q2_sec, q3_sec)
-       VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?)`,
-    ).run(r.sessionKey, r.season, r.driverNumber, r.position ?? null, r.numberOfLaps ?? null, r.points ?? 0, r.durationSec ?? null, r.q1Sec ?? null, r.q2Sec ?? null, r.q3Sec ?? null);
+      `INSERT INTO session_results (session_key, season, driver_number, position, number_of_laps, points, dnf, dns, dsq, duration_sec, gap_to_leader, q1_sec, q2_sec, q3_sec)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      r.sessionKey,
+      r.season,
+      r.driverNumber,
+      r.position ?? null,
+      r.numberOfLaps ?? null,
+      r.points ?? 0,
+      r.dnf ? 1 : 0,
+      r.dns ? 1 : 0,
+      r.dsq ? 1 : 0,
+      r.durationSec ?? null,
+      r.gapToLeader ?? null,
+      r.q1Sec ?? null,
+      r.q2Sec ?? null,
+      r.q3Sec ?? null,
+    );
   }
   for (const g of seed.startingGrid ?? []) {
     db.query(

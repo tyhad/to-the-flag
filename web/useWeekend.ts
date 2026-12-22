@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   pickDefaultPracticeSession,
+  pickDefaultRaceSession,
   pickDefaultRound,
   pickQualifyingSession,
   type PracticeResponse,
   type QualifyingResponse,
+  type RaceResponse,
   type StrategyResponse,
   type WeekendIndexResponse,
   type WeekendTab,
@@ -23,11 +25,13 @@ export function useWeekend() {
   const [roundNo, setRoundNoState] = useState<number | null>(null);
   const [tab, setTab] = useState<WeekendTab>("practice");
   const [practiceSessionKey, setPracticeSessionKey] = useState<number | null>(null);
+  const [raceSessionKey, setRaceSessionKey] = useState<number | null>(null);
 
   const [index, setIndex] = useState<AsyncState<WeekendIndexResponse>>({ status: "loading", data: null, error: null });
   const [practice, setPractice] = useState<AsyncState<PracticeResponse>>(IDLE);
   const [qualifying, setQualifying] = useState<AsyncState<QualifyingResponse>>(IDLE);
   const [strategy, setStrategy] = useState<AsyncState<StrategyResponse>>(IDLE);
+  const [race, setRace] = useState<AsyncState<RaceResponse>>(IDLE);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -64,13 +68,23 @@ export function useWeekend() {
   useEffect(() => {
     if (!selectedRound) {
       setPracticeSessionKey(null);
+      setRaceSessionKey(null);
       return;
     }
-    const def = pickDefaultPracticeSession(selectedRound);
+    const defPractice = pickDefaultPracticeSession(selectedRound);
     setPracticeSessionKey((prev) =>
       prev !== null && selectedRound.sessions.some((s) => s.sessionKey === prev)
         ? prev
-        : def?.sessionKey ?? null,
+        : defPractice?.sessionKey ?? null,
+    );
+    const defRace = pickDefaultRaceSession(selectedRound);
+    setRaceSessionKey((prev) =>
+      prev !== null &&
+      selectedRound.sessions.some(
+        (s) => s.sessionKey === prev && (s.sessionType === "Race" || s.sessionType === "Sprint"),
+      )
+        ? prev
+        : defRace?.sessionKey ?? null,
     );
   }, [selectedRound]);
 
@@ -135,10 +149,33 @@ export function useWeekend() {
     return () => controller.abort();
   }, [tab, selectedRound]);
 
+  // Fetch Race/Sprint analysis data on demand.
+  useEffect(() => {
+    if (tab !== "race") return;
+    if (raceSessionKey === null) {
+      setRace(IDLE);
+      return;
+    }
+    const controller = new AbortController();
+    setRace({ status: "loading", data: null, error: null });
+    fetch(`/api/weekend/${raceSessionKey}/race`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as RaceResponse;
+      })
+      .then((data) => setRace({ status: "ready", data, error: null }))
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setRace({ status: "error", data: null, error: err instanceof Error ? err.message : String(err) });
+      });
+    return () => controller.abort();
+  }, [tab, raceSessionKey]);
+
   const setSeason = useCallback((next: number) => {
     setSeasonState(next);
     setRoundNoState(null);
     setPracticeSessionKey(null);
+    setRaceSessionKey(null);
   }, []);
 
   const setRound = useCallback((nextRound: number) => {
@@ -150,16 +187,19 @@ export function useWeekend() {
     practice,
     qualifying,
     strategy,
+    race,
     selection: {
       season,
       selectedRound,
       tab,
       practiceSessionKey,
+      raceSessionKey,
       qualiSession,
     },
     setSeason,
     setRound,
     setTab,
     setPracticeSessionKey,
+    setRaceSessionKey,
   };
 }

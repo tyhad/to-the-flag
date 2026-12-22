@@ -15,6 +15,18 @@ export interface ChartBounds {
   height: number;
   padding?: ChartPadding;
   invertY?: boolean;
+  xDomain?: [number, number];
+  yDomain?: [number, number];
+  xTickCount?: number;
+  yTickCount?: number;
+}
+
+export interface ChartBandInput {
+  id: string;
+  xStart: number;
+  xEnd: number;
+  label: string;
+  color: string;
 }
 
 export interface PlotRect {
@@ -92,61 +104,182 @@ export interface LineSeriesInput {
   id: string;
   label: string;
   color: string;
-  points: readonly { x: number; y: number }[];
+  dashed?: boolean;
+  points: readonly { x: number; y: number; title?: string; detail?: string }[];
 }
 
 export interface LineSeriesGeometry {
   plot: PlotRect;
   xTicks: AxisTick[];
   yTicks: AxisTick[];
+  bands: {
+    id: string;
+    x: number;
+    width: number;
+    label: string;
+    color: string;
+  }[];
   series: {
     id: string;
     label: string;
     color: string;
+    dashed: boolean;
     polylinePoints: string;
-    circles: { cx: number; cy: number; x: number; y: number }[];
+    circles: { cx: number; cy: number; x: number; y: number; title?: string; detail?: string }[];
   }[];
+}
+
+export interface LineHoverRow {
+  id: string;
+  label: string;
+  color: string;
+  dashed: boolean;
+  cx: number;
+  cy: number;
+  x: number;
+  y: number;
+  detail?: string;
+}
+
+export interface LineHoverSnapshot {
+  x: number;
+  svgX: number;
+  xPct: number;
+  flipLeft: boolean;
+  band: { label: string; color: string } | null;
+  rows: LineHoverRow[];
 }
 
 export function buildLineSeriesGeometry(
   series: readonly LineSeriesInput[],
   opts: ChartBounds,
+  bands: readonly ChartBandInput[] = [],
 ): LineSeriesGeometry {
   const plot = makePlot(opts);
   const allXs = series.flatMap((s) => s.points.map((p) => p.x));
   const allYs = series.flatMap((s) => s.points.map((p) => p.y));
 
-  const xMin = allXs.length > 0 ? Math.min(...allXs) : 0;
-  const xMax = allXs.length > 0 ? Math.max(...allXs) : 1;
-  const [yMin, yMax] = expandDomain(allYs, 0.1);
+  const xMin = opts.xDomain ? opts.xDomain[0] : allXs.length > 0 ? Math.min(...allXs) : 0;
+  const xMax = opts.xDomain ? opts.xDomain[1] : allXs.length > 0 ? Math.max(...allXs) : 1;
+  const [yMin, yMax] = opts.yDomain ? opts.yDomain : expandDomain(allYs, 0.1);
 
   const xScale = linearScale([xMin, xMax], [plot.x, plot.x + plot.width]);
   const yScale = opts.invertY
     ? linearScale([yMin, yMax], [plot.y, plot.y + plot.height])
     : linearScale([yMin, yMax], [plot.y + plot.height, plot.y]);
 
-  const xTicks = niceTicks(xMin, xMax, 5).map((value) => ({ value, pos: xScale(value) }));
-  const yTicks = niceTicks(yMin, yMax, 4).map((value) => ({ value, pos: yScale(value) }));
+  const xTicks = niceTicks(xMin, xMax, opts.xTickCount ?? 5).map((value) => ({ value, pos: xScale(value) }));
+  const yTicks = niceTicks(yMin, yMax, opts.yTickCount ?? 4).map((value) => ({ value, pos: yScale(value) }));
+
+  const mappedBands = bands
+    .map((b) => {
+      const clampedStart = Math.max(xMin, b.xStart);
+      const clampedEnd = Math.min(xMax, b.xEnd);
+      if (clampedEnd <= clampedStart) return null;
+      const x = xScale(clampedStart);
+      const width = Math.max(2, xScale(clampedEnd) - x);
+      return {
+        id: b.id,
+        x,
+        width,
+        label: b.label,
+        color: b.color,
+      };
+    })
+    .filter((b): b is NonNullable<typeof b> => b !== null);
 
   return {
     plot,
     xTicks,
     yTicks,
+    bands: mappedBands,
     series: series.map((s) => {
       const circles = s.points.map((p) => ({
         cx: xScale(p.x),
         cy: yScale(p.y),
         x: p.x,
         y: p.y,
+        title: p.title,
+        detail: p.detail,
       }));
       return {
         id: s.id,
         label: s.label,
         color: s.color,
+        dashed: s.dashed === true,
         polylinePoints: circles.map((c) => `${c.cx.toFixed(1)},${c.cy.toFixed(1)}`).join(" "),
         circles,
       };
     }),
+  };
+}
+
+/**
+ * Snap a pointer X coordinate (in SVG viewBox units) to the nearest data X
+ * and collect sorted per-series values + any active neutralization band.
+ */
+export function findLineHoverSnapshot(
+  geo: LineSeriesGeometry,
+  svgX: number,
+  svgWidth: number,
+  opts?: { sortAscending?: boolean },
+): LineHoverSnapshot | null {
+  if (
+    !Number.isFinite(svgX) ||
+    svgX < geo.plot.x - 8 ||
+    svgX > geo.plot.x + geo.plot.width + 8
+  ) {
+    return null;
+  }
+
+  let bestX: number | null = null;
+  let bestCx = 0;
+  let bestDist = Infinity;
+
+  for (const s of geo.series) {
+    for (const c of s.circles) {
+      const dist = Math.abs(c.cx - svgX);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestX = c.x;
+        bestCx = c.cx;
+      }
+    }
+  }
+
+  if (bestX === null) return null;
+
+  const rows: LineHoverRow[] = [];
+  for (const s of geo.series) {
+    const match = s.circles.find((c) => c.x === bestX);
+    if (!match) continue;
+    rows.push({
+      id: s.id,
+      label: s.label,
+      color: s.color,
+      dashed: s.dashed,
+      cx: match.cx,
+      cy: match.cy,
+      x: match.x,
+      y: match.y,
+      detail: match.detail,
+    });
+  }
+
+  const sortAsc = opts?.sortAscending !== false;
+  rows.sort((a, b) => (sortAsc ? a.y - b.y : b.y - a.y));
+
+  const activeBand =
+    geo.bands.find((b) => bestCx >= b.x && bestCx <= b.x + b.width) ?? null;
+  const xPct = Math.min(1, Math.max(0, bestCx / Math.max(1, svgWidth)));
+
+  return {
+    x: bestX,
+    svgX: bestCx,
+    xPct,
+    flipLeft: xPct > 0.62,
+    band: activeBand ? { label: activeBand.label, color: activeBand.color } : null,
+    rows,
   };
 }
 
@@ -223,6 +356,7 @@ export interface StintBarSegmentInput {
   compound: string;
   laps: number;
   color: string;
+  detail?: string;
 }
 
 export interface StintBarWindowInput {
@@ -233,7 +367,7 @@ export interface StintBarWindowInput {
 }
 
 export interface StintBarGeometry {
-  segments: { compound: string; laps: number; x: number; width: number; color: string }[];
+  segments: { compound: string; laps: number; x: number; width: number; color: string; detail?: string }[];
   windows: {
     stopIndex: number;
     x: number;
@@ -266,6 +400,7 @@ export function buildStintBarGeometry(
       x,
       width: w,
       color: s.color,
+      detail: s.detail,
     };
   });
 

@@ -7,8 +7,9 @@ import { cleanSessionLaps } from "../../engine/laps";
 import { analyzeLongRuns } from "../../engine/longRun";
 import { estimateCircuitPitLoss } from "../../engine/pitLoss";
 import { analyzeQualifyingSession } from "../../engine/qualifying";
+import { analyzeRaceSession, type RaceGridSource } from "../../engine/raceAnalysis";
 import { estimatePreRaceStrategy, type CompoundModelInput } from "../../engine/strategy";
-import type { DryCompound } from "../../engine/weekendTypes";
+import type { DryCompound, SessionGridRow } from "../../engine/weekendTypes";
 import type { WeekendLoader } from "../weekendLoader";
 
 function parsePositiveInt(raw: string | undefined): number | null {
@@ -146,6 +147,56 @@ export function createWeekendRoutes(loader: WeekendLoader) {
       return loader.getOrCompute(`qualifying:${sessionKey}:${meta.fetchedAt}`, () => {
         const bundle = loader.getSessionBundle(sessionKey)!;
         return analyzeQualifyingSession(bundle);
+      });
+    })
+    .get("/:sessionKey/race", ({ params, set }) => {
+      if (!loader.isAvailable()) {
+        set.status = 503;
+        return { error: "SESSIONS_UNAVAILABLE", message: "Sessions database not found." };
+      }
+      const sessionKey = parsePositiveInt(params.sessionKey);
+      if (sessionKey === null) {
+        set.status = 400;
+        return { error: "INVALID_SESSION_KEY", message: "sessionKey must be a positive integer." };
+      }
+      const meta = loader.getSessionMeta(sessionKey);
+      if (!meta) {
+        set.status = 404;
+        return { error: "SESSION_NOT_FOUND", message: `Session ${sessionKey} not found.` };
+      }
+
+      const qualiMeta = loader.findRoundQualifying(meta.season, meta.round, meta.sessionType);
+      const gridStamp = qualiMeta ? `${qualiMeta.sessionKey}@${qualiMeta.fetchedAt}` : "none";
+
+      return loader.getOrCompute(`race:${sessionKey}:${meta.fetchedAt}:grid:${gridStamp}`, () => {
+        const bundle = loader.getSessionBundle(sessionKey)!;
+        let startingGrid: SessionGridRow[] = [];
+        let gridSource: RaceGridSource = "none";
+
+        if (qualiMeta) {
+          const qualiBundle = loader.getSessionBundle(qualiMeta.sessionKey);
+          if (qualiBundle && qualiBundle.startingGrid.length > 0) {
+            startingGrid = qualiBundle.startingGrid;
+            gridSource = "starting_grid";
+          } else if (qualiBundle && qualiBundle.results.some((r) => r.position !== null)) {
+            startingGrid = qualiBundle.results
+              .filter((r) => r.position !== null && r.position > 0)
+              .sort((a, b) => a.position! - b.position!)
+              .map((r) => ({
+                driverNumber: r.driverNumber,
+                position: r.position!,
+                lapDuration: null,
+              }));
+            gridSource = "qualifying_order";
+          }
+        }
+
+        if (startingGrid.length === 0 && bundle.startingGrid.length > 0) {
+          startingGrid = bundle.startingGrid;
+          gridSource = "starting_grid";
+        }
+
+        return analyzeRaceSession(bundle, { startingGrid, gridSource });
       });
     })
     .get("/round/:round/strategy", ({ params, query, set }) => {

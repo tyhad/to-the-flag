@@ -475,3 +475,29 @@ export function findReferenceRaceSession(
     db.close();
   }
 }
+
+export function findRoundQualifyingSession(
+  dbPath: string,
+  season: number,
+  round: number,
+  raceSessionType: string,
+): SessionMeta | null {
+  const qualiType = raceSessionType === "Sprint" ? "Sprint Qualifying" : "Qualifying";
+  const db = openReadOnly(dbPath);
+  try {
+    assertSchemaVersion(db);
+    const row = db
+      .query<SessionMetaRow, [number, number, string]>(
+        `SELECT session_key, season, round, race_name, circuit_id, circuit_name, circuit_short_name,
+                location, country_name, meeting_key, session_type, session_name,
+                date_start, date_end, is_final, fetched_at
+         FROM session_index
+         WHERE season = ? AND round = ? AND session_type = ?
+         ORDER BY date_start DESC LIMIT 1`,
+      )
+      .get(season, round, qualiType);
+    return row ? mapSessionMeta(row) : null;
+  } finally {
+    db.close();
+  }
+}

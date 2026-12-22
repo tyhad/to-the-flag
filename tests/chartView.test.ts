@@ -4,6 +4,7 @@ import {
   buildLineSeriesGeometry,
   buildScatterGeometry,
   buildStintBarGeometry,
+  findLineHoverSnapshot,
   linearScale,
   niceTicks,
 } from "../web/viewModel/chart";
@@ -82,6 +83,95 @@ describe("web/viewModel/chart", () => {
     expect(geo.windows[0]!.optimalX).toBeCloseTo(200);
     expect(geo.windows[0]!.x).toBeCloseTo(170);
     expect(geo.windows[0]!.width).toBeCloseTo(60);
+  });
+
+  test("buildLineSeriesGeometry supports bands, explicit domains, dashed series, and invertY", () => {
+    const geo = buildLineSeriesGeometry(
+      [
+        {
+          id: "ver",
+          label: "VER",
+          color: "var(--color-accent)",
+          dashed: true,
+          points: [
+            { x: 0, y: 1, title: "Grid P1" },
+            { x: 10, y: 5, title: "L10 P5" },
+          ],
+        },
+      ],
+      { width: 400, height: 200, invertY: true, xDomain: [0, 10], yDomain: [1, 10] },
+      [{ id: "sc-1", xStart: 3, xEnd: 6, label: "SC", color: "var(--color-yellow)" }],
+    );
+    expect(geo.series[0]!.dashed).toBe(true);
+    expect(geo.series[0]!.circles[0]!.title).toBe("Grid P1");
+    // Inverted Y: P1 sits near top (smaller svg y) than P5.
+    expect(geo.series[0]!.circles[0]!.cy).toBeLessThan(geo.series[0]!.circles[1]!.cy);
+    expect(geo.bands.length).toBe(1);
+    expect(geo.bands[0]!.label).toBe("SC");
+    expect(geo.bands[0]!.width).toBeGreaterThan(0);
+  });
+
+  test("buildStintBarGeometry passes optional detail tooltip through", () => {
+    const geo = buildStintBarGeometry(
+      [{ compound: "SOFT", laps: 14, color: "var(--color-tyre-soft)", detail: "SOFT · L1–L14" }],
+      [],
+      50,
+      500,
+    );
+    expect(geo.segments[0]!.detail).toBe("SOFT · L1–L14");
+  });
+
+  test("findLineHoverSnapshot snaps to nearest lap, sorts rows, detects band, flips near right edge", () => {
+    const geo = buildLineSeriesGeometry(
+      [
+        {
+          id: "ant",
+          label: "ANT",
+          color: "var(--color-accent)",
+          dashed: false,
+          points: [
+            { x: 1, y: 2, detail: "S" },
+            { x: 5, y: 3, detail: "M · Pit" },
+            { x: 10, y: 1, detail: "H" },
+          ],
+        },
+        {
+          id: "ver",
+          label: "VER",
+          color: "var(--color-yellow)",
+          dashed: true,
+          points: [
+            { x: 1, y: 1, detail: "M" },
+            { x: 5, y: 1, detail: "M" },
+            { x: 10, y: 2, detail: "H" },
+          ],
+        },
+      ],
+      { width: 400, height: 200, invertY: true, xDomain: [1, 10], yDomain: [1, 4] },
+      [{ id: "sc-1", xStart: 4, xEnd: 6, label: "SC", color: "var(--color-yellow)" }],
+    );
+
+    // Outside plot returns null.
+    expect(findLineHoverSnapshot(geo, 0, 400)).toBeNull();
+    expect(findLineHoverSnapshot(geo, 400, 400)).toBeNull();
+
+    // Near lap 5 snaps to x=5, detects SC band, sorts ascending (P1 before P3).
+    const lap5Cx = geo.series[0]!.circles[1]!.cx;
+    const snap5 = findLineHoverSnapshot(geo, lap5Cx + 3, 400);
+    expect(snap5).not.toBeNull();
+    expect(snap5!.x).toBe(5);
+    expect(snap5!.band?.label).toBe("SC");
+    expect(snap5!.flipLeft).toBe(false);
+    expect(snap5!.rows.map((r) => r.label)).toEqual(["VER", "ANT"]);
+    expect(snap5!.rows[1]!.detail).toBe("M · Pit");
+
+    // Near lap 10 flips tooltip to the left.
+    const lap10Cx = geo.series[0]!.circles[2]!.cx;
+    const snap10 = findLineHoverSnapshot(geo, lap10Cx, 400);
+    expect(snap10!.x).toBe(10);
+    expect(snap10!.band).toBeNull();
+    expect(snap10!.flipLeft).toBe(true);
+    expect(snap10!.rows.map((r) => r.label)).toEqual(["ANT", "VER"]);
   });
 
   test("buildHorizontalBarGeometry computes percentages cleanly", () => {
