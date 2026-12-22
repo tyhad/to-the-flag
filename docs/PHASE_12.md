@@ -45,6 +45,6 @@ Memindahkan fitur analisis strategi pre-race dari dashboard Streamlit `FastF1` k
   - `WeatherStrip`: 4 kartu ringkas di atas `Practice`, `Qualifying`, dan `Race` (status `Dry`/`Mixed`/`Wet`, suhu trek median/rentang/delta, suhu udara/kelembapan/tekanan, dan angin dengan rata-rata arah sirkular).
   - Tab `Season` berisi 2 sub-tab: **Head-to-Head** (deteksi otomatis 11 pasangan rekan setim + 4 pasangan pengganti/swap tengah musim, komparator bebas 2 pembalap, gap kualifikasi fase tertinggi bersama `Q3 → Q2 → Q1` dalam detik & `%` median/mean, duel `Race`/`Sprint`/`Sprint Qualifying` terpisah, serta breakdown per round) dan **Standings trend** (progresi kumulatif WDC & WCC memakai `compareStanding` F1 countback untuk `Points`, `Position`, dan `Gap to leader`).
 
-## Belum termasuk (fase lanjutan)
+## Penutupan konsolidasi (Q9)
 
-- Arsip zip kode `FastF1` (tanpa cache/venv) dan penghapusan folder.
+- Kode sumber dan aset `FastF1` (23 file, tanpa `venv/`, `cache/`, `cache_openf1/`, `derived/`) telah diarsipkan ke `FastF1-archive-2026-12-22.zip`, folder `FastF1` telah dihapus, dan sisa dependensi `fastf1` di `F1GStats/venv` telah dibersihkan. Konsolidasi `FastF1 → F1GStats + to-the-flag` selesai.
